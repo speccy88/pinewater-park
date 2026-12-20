@@ -71,11 +71,51 @@ function bushes(c,p,seed) {
 }
 const depth=p=>p[1]+.25*p[2];
 const bin=d=>Math.min(20,Math.max(0,Math.floor((d+156)/16)));
+// Project each depth slice into a tight integer box without a GPU readback.
+// The same paths and round caps are used for measurement and rasterization.
+function bounds(commands) {
+  let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity,pad=0;
+  function include(x,y) {
+    left=Math.min(left,x);right=Math.max(right,x);
+    top=Math.min(top,y);bottom=Math.max(bottom,y);
+  }
+  const measure={
+    beginPath(){},closePath(){},fill(){},
+    moveTo:include,lineTo:include,
+    ellipse(x,y,rx,ry){include(x-rx,y-ry);include(x+rx,y+ry);},
+    stroke(){pad=Math.max(pad,this.lineWidth*.5);}
+  };
+  for(const cmd of commands)cmd.f(measure);
+  if(!Number.isFinite(left))return null;
+  const x=Math.floor(left-pad)-1,y=Math.floor(top-pad)-1;
+  return {x,y,w:Math.ceil(right+pad)+1-x,h:Math.ceil(bottom+pad)+1-y};
+}
+
+function cacheSlices(layers) {
+  const boxes=layers.map(bounds);
+  // All instances share these RGBA8 textures. Bound memory even after track edits.
+  const bytesAt=scale=>boxes.reduce((n,b)=>n+(b?4*b.w*b.h*scale*scale:0),0);
+  const scale=[3,2,1].find(s=>bytesAt(s)<=22000000);
+  return boxes.map((box,i)=>{
+    if(!box)return null;
+    const commands=layers[i].sort((a,b)=>a.order-b.order||a.d-b.d);
+    const {x,y,w,h}=box;
+    if(!scale)return ctx=>{for(const cmd of commands)cmd.f(ctx);};
+    const image=typeof document==='undefined'
+      ?new OffscreenCanvas(w*scale,h*scale):document.createElement('canvas');
+    image.width=w*scale;image.height=h*scale;
+    const c=image.getContext('2d');
+    c.setTransform(scale,0,0,scale,-x*scale,-y*scale);
+    c.lineCap='round';c.lineJoin='round';
+    for(const cmd of commands)cmd.f(c);
+    return {image,x,y,w,h};
+  });
+}
 let scene;
 function generate() {
   // Cache depth slices so trains can move behind both track and building.
   const layers=Array.from({length:21},()=>[]);
-  function put(d,f){layers[bin(d)].push({d,f});}
+  function put(d,f,order=0){layers[bin(d)].push({d,f,order});}
   const samples=[{s:0,l:0,t:0}];
   let l=0,t=0,prev=spline(0);
   for(let i=1;i<=N*K;i++) {
@@ -140,38 +180,45 @@ function generate() {
       }
     });
   }
-  // Bend the paired running rails and ties around every change in the bank.
-  const M=Math.round(l/5);
-  for(let i=0;i<M;i++) {
-    const A=atL((i-.55)*l/M), B=atL(i*l/M), C=atL((i+.55)*l/M);
-    put(depth(B.p),c=>{
-      const strip=(side,z,color,width)=>line(c,[A.at(side,z),B.at(side,z),C.at(side,z)],color,width);
+  // Draw each continuous run as one set of ribbons. Painting all outlines
+  // first avoids a dark stroke cap every five pixels along the running rails.
+  const M=Math.round(l/5),step=l/M;
+  for(let i=0;i<M;) {
+    const first=atL(i*step),d=depth(first.p);
+    const near=first.at(1)[1]>first.p[1]?5:-5;
+    const lift=first.s<4.28;
+    const ties=[first],path=[atL((i-.53)*step),first];
+    while(++i<M) {
+      const next=atL(i*step);
+      if(bin(depth(next.p))!==bin(d)||(next.s<4.28)!==lift||
+        (next.at(1)[1]>next.p[1])!==(near>0))break;
+      ties.push(next);
+      path.push(atL((i-.5)*step),next);
+    }
+    path.push(atL((i-.47)*step));
+    put(d,c=>{
+      const strip=(side,z,color,width)=>line(c,path.map(p=>p.at(side,z)),color,width);
       strip(0,-3.7,'#842d2d',4.7);
       strip(0,-3,'#e44d20',3.4);
-      const cross=[B.at(-5.9,-.7),B.at(0,-3.6),B.at(5.9,-.7)];
-      line(c,cross,'#a62c22',2.4);
-      line(c,cross.map(p=>add(p,0,0,.65)),'#ff9d3d',1.65);
-      for(const side of (B.at(1)[1]>B.p[1]?[-5,5]:[5,-5])) {
+      for(const B of ties) {
+        const cross=[B.at(-5.9,-.7),B.at(0,-3.6),B.at(5.9,-.7)];
+        line(c,cross,'#a62c22',2.4);
+        line(c,cross.map(p=>add(p,0,0,.65)),'#ff9d3d',1.65);
+      }
+      for(const side of [-near,near]) {
         strip(side,-.5,'#8c332b',3.3);
         strip(side,.1,'#f64022',2.65);
-        strip(side,.92,'#ffac57',1.05);
+        strip(side,.85,'#ff9147',1.16);
+        strip(side,1.15,'#ffe09d',.42);
       }
-      if(B.s<4.28) {
+      if(lift) {
         strip(0,-.5,'#4d5260',2.3);
-        line(c,[B.at(-1,.2),B.at(1,.2)],'#f6db91',1);
+        for(const B of ties)line(c,[B.at(-1,.2),B.at(1,.2)],'#f6db91',1);
       }
-    });
+    },1); // Keep paired rails above their own support caps in this depth slice.
   }
   buildStation(put);
-  const slices=layers.map(commands=>{
-    if(!commands.length)return null;
-    const canvas=typeof document==='undefined'?new OffscreenCanvas(380,316):document.createElement('canvas');
-    canvas.width=380;canvas.height=316;
-    const c=canvas.getContext('2d');
-    c.translate(190,212);c.lineCap='round';c.lineJoin='round';
-    commands.sort((a,b)=>a.d-b.d).forEach(cmd=>cmd.f(c));
-    return canvas;
-  });
+  const slices=cacheSlices(layers);
   return {atL,cycle,slices,t};
 }
 
@@ -225,6 +272,14 @@ function buildStation(put) {
     line(c,[q(-40,-18,35),q(-40,0,45),q(-40,18,35),q(40,18,35)],'#ffd572',2.45);
     line(c,[q(-40,0,45),q(40,0,45)],'#ffcc66',2.8);
     line(c,[q(-40,0,46),q(40,0,46)],'#fff4cf',1);
+    // Scalloped bunting and lights follow the front eave.
+    for(let u=-40;u<40;u+=8) {
+      poly(c,[q(u,18,34),q(u+8,18,34),q(u+4,18,29)],
+        (u/8)%2?'#ff5b3a':'#ffd155');
+      const bulb=q(u+4,18,35);
+      oval(c,bulb,1.08,1.08,'#e98c23');
+      oval(c,add(bulb,-.12,0,.1),.76,.76,'#fffbd3');
+    }
     for(const u of [-32,32]) {
       const p=q(u,0,45);
       line(c,[p,add(p,0,0,18)],'#514b45',1.8);
@@ -252,6 +307,9 @@ function drawCar(c,A,B,C,car,train) {
     oval(c,B.at(j*2.5,7),2.8,3.1,j===1?'#fc4271':'#ffe36f');
     oval(c,h,2.4,2.6,skin);
     oval(c,add(h,-.15,0,1.4),2.5,1.6,j===-1?'#443139':'#714427');
+    const face=C.p[0]>A.p[0]?1:-1;
+    oval(c,add(h,face*1.3,0,-.3),.36,.47,'#4b2922');
+    oval(c,add(h,face*.36,0,-1),.58,.31,'#df7952');
     if(car===1&&j===side)line(c,[add(h,-1,0,-2),add(h,-4,0,4)],skin,1.5);
   }
   poly(c,[front.at(-5,2),front.at(-5,8),front.at(5,8),front.at(5,2)],mid);
@@ -259,6 +317,7 @@ function drawCar(c,A,B,C,car,train) {
   line(c,[A.at(5*side,5.5),C.at(5*side,5.5)],mid,3);
   line(c,[A.at(5*side,8),C.at(5*side,8)],bright,2);
   line(c,[front.at(-5,8),front.at(5,8)],bright,2);
+  line(c,[A.at(5*side,8.7),C.at(5*side,8.7)],'#fffcd99c',.45);
   if(car===0)oval(c,p,1.7,1.5,'#fff7ba');
   oval(c,B.at(5*side,5),1.25,1.3,'#fff5ad');
 }
@@ -276,9 +335,13 @@ export function drawCoaster(ctx,t) {
   }
   cars.sort((a,b)=>a.z-b.z);
   ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
+  ctx.imageSmoothingEnabled=true;
+  ctx.imageSmoothingQuality='high';
   let i=0;
   for(let k=0;k<slices.length;k++) {
-    if(slices[k])ctx.drawImage(slices[k],-190,-212);
+    const s=slices[k];
+    if(s?.image)ctx.drawImage(s.image,s.x,s.y,s.w,s.h);
+    else if(s)s(ctx);
     while(i<cars.length&&bin(cars[i].z)===k) {
       const {A,B,C,car,train}=cars[i++];
       drawCar(ctx,A,B,C,car,train);

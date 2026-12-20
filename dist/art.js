@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {drawRide} from './rides.js';
-import {drawCoaster} from './coaster.js';
-import {drawKiosk} from './kiosk.js';
+import {drawRide} from './rides.js?v=2';
+import {drawWood} from './wood.js?v=2';
+import {drawStone} from './stone.js?v=2';
+import {drawSpooky} from './spooky.js?v=2';
+export {guest} from './guest.js?v=2';
+import {drawCoaster} from './coaster.js?v=2';
+import {drawKiosk} from './kiosk.js?v=2';
 const {sin,cos,PI,floor,round,abs}=Math;
 export const pt=(i,j)=>[(i-j)*32,(i+j-31)*16];
 export const tile=(x,y)=>[Math.round(x/64+y/32+15.5),Math.round(-x/64+y/32+15.5)];
@@ -27,21 +31,31 @@ const palettes=[
  ['#692941','#993634','#ba462e','#e66b32','#f69427','#fdbb30','#ffdd59']
 ];
 function crown(c,x,y,s,k,n){
- let z=n*999;const r=()=>rand(++z);
- for(let a=0;a<5;a++){
-  const w=s*(1-a*.135),xx=x-a*s*.085,yy=y-a*s*.16;
-  oval(c,k[a+1],xx,yy,w,w*.77);
-  for(let j=0;j<13;j++){
-   const u=2*PI*j/13,h=w*(.16+r()*.21),dx=xx+cos(u)*w*.85,dy=yy+sin(u)*w*.63;
-   oval(c,k[a+(j%3?1:0)],dx,dy,h,h*.84);
-   oval(c,k[a+1],dx-1,dy-1,h*.85,h*.72);
+ let z=n*391;const r=()=>rand(++z);
+ const blobs=[];
+ for(let m=0;m<13;m++){
+  const u=m*2*PI/13,dx=cos(u)*s*.77,dy=sin(u)*s*.62;
+  const radius=s*(.27+r()*.18);blobs.push([x+dx,y+dy,radius]);
+ }
+ oval(c,k[0],x,y,s,s*.77);
+ for(const [xx,yy,w] of blobs)oval(c,k[0],xx,yy,w+.35,w*.96+.3);
+ const grad=c.createLinearGradient(x-s*.75,y-s*.85,x+s*.6,y+s);
+ [6,5,4,3,2,1,0].forEach((n,i)=>grad.addColorStop(i/6,k[n]));
+ for(const [xx,yy,w] of blobs)oval(c,grad,xx,yy-.75,w,w*.94);
+ oval(c,grad,x,y-.4,s,s*.83);
+ for(let m=0;m<17;m++){
+  const u=m*2.4,rd=Math.sqrt((m+.2)/17),h=s*(.18+r()*.17);
+  let xx=x+cos(u)*s*rd*.82,yy=y+sin(u)*s*rd*.72;
+  let shade=clampShade(round(3-(xx+yy-x-y)/s*1.9+r()));
+  oval(c,k[shade-1]+'85',xx,yy,h,h*.78);
+  oval(c,k[shade],xx-.25,yy-h*.25,h,h*.83);
+  if(shade>2){
+   oval(c,k[shade+1],xx-h*.36,yy-h*.72,h*.58,h*.36);
+   oval(c,k[shade+1],xx+h*.16,yy-h*.50,h*.46,h*.25)
   }
  }
- for(let h=0;h<s*1.7;h++){
-  const a=r()*2*PI,rad=r()*.9,dx=cos(a)*rad,dy=sin(a)*rad;
-  rect(c,k[Math.max(1,Math.min(6,5-round((dx+dy)*2+r())))],round(x+(dx-.15)*s),round(y+(dy-.26)*s),1.5+r()*2,1.4+r()*1.7)
- }
 }
+function clampShade(x){return Math.min(5,Math.max(1,x))}
 function tree(c,type,n){
  const k=palettes[type==='maple'?4:n%4];
  const v=type==='pine'?.79+rand(n+100)*.35:.8+rand(n+100)*.39;
@@ -65,25 +79,50 @@ function tree(c,type,n){
  c.restore();
 }
 function flowers(c,n){
- const f=['#fff7d9','#fd5762','#ffbe15','#ff79ab','#eba1ff'];
+ const f=['#fff8ed','#fc515c','#ffc234','#ff69aa','#b295fc'];
+ diamond(c,0,1,'#4b722c',.83);
  for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){
-  const x=(i-j)*8,y=(i+j)*4;oval(c,'#317936',x,y,8,4);oval(c,'#579f2b',x-1,y-3,7,4);
-  for(let z=0;z<7;z++){
-   let a=x+rand(n+z)*12-6,b=y+rand(n+z+40)*6-8;
-   oval(c,'#aa412f',a,b+1,1.8);oval(c,f[(n+z%2)%5],a,b,1.8);rect(c,'#fff88a',a,b-1,1,1)
+  const x=(i-j)*7.5,y=(i+j)*3.75,seed=101+n*19+i*34+j*76;
+  oval(c,'#327644',x,y,9,4.8);oval(c,'#55a835',x-.5,y-1,8.5,4.1);
+  for(let z=0;z<5;z++){
+   const a=x+rand(seed+z)*13-6.5,b=y+rand(seed+z+50)*6-7.5;
+   oval(c,'#184f3785',a+1,b+1,2.5,1.9);
+   for(let u=0;u<5;u++){const phase=2*PI*u/5;oval(c,f[(n+(z%2))%5],a+cos(phase)*1.28,b+sin(phase),1.15,1.15)}
+   oval(c,'#fff78b',a,b,.9)
   }
  }
 }
-function lamp(c,n){
- line(c,'#3d4846',4,0,1,0,-27);line(c,'#d9c397',1,-1,0,-1,-27);
- oval(c,'#455053',0,0,4,1.8);poly(c,'#2a4a48',-3,-22,-6,-34,6,-34,3,-22);
- poly(c,'#ffea9a',-2,-24,-4,-32,4,-32,2,-24);rect(c,'#ffffd4',-3,-32,2,6);
- poly(c,'#3e5761',-7,-34,0,-40,7,-34);oval(c,'#f8c543',0,-40,1.7)
+function lamp(c){
+ const dark='#263747',teal='#315660',light='#85b1a5';
+ oval(c,dark,0,.5,4.5,2.1);oval(c,teal,0,-.4,4,1.7);
+ poly(c,dark,-3,0,-1.6,-11,-1.6,-28,1.6,-28,1.6,-11,3,0);
+ line(c,light,.8,-1.1,-2,-.8,-25);
+ for(let y of [-2,-8,-23]){oval(c,dark,0,y,2.6,1.1);oval(c,'#ffb239',-.1,y-.55,2.45,.82)}
+ poly(c,dark,-3.6,-24,-6,-34,6,-34,3.6,-24);
+ poly(c,'#ec9e39',-2.8,-25,-4.6,-33,4.6,-33,2.8,-25);
+ poly(c,'#fffabc',-2.8,-25,-4.6,-33,1,-33,.2,-25);line(c,teal,1,.6,-24,.9,-33);
+ poly(c,dark,-7,-33,-7,-34,0,-41,7,-34,7,-33);
+ poly(c,teal,-6,-34,0,-40,1,-34);
+ line(c,light,.65,-5,-34,0,-39);oval(c,'#c07d23',0,-40,1.8);oval(c,'#ffde60',-.45,-40.7,1.2)
 }
 function bench(c){
- for(let i of [-1,1])line(c,'#403a38',2,i*10,i*5+2,i*10,i*5-6,i*10+4,i*5-8,i*10+4,i*5-15);
- for(let i=0;i<2;i++){const k=i*4;line(c,'#883b21',4,-10+k,-9-k/2,11+k,1.5-k/2);line(c,'#e29544',2,-10+k,-10-k/2,11+k,.5-k/2)}
- for(let i=0;i<2;i++){line(c,'#743422',4,-7,-18+i*4,17,-6+i*4);line(c,'#fbae54',2,-7,-19+i*4,17,-7+i*4)}
+ c.lineJoin='round';c.lineCap='round';
+ oval(c,'#43331a45',0,1,19,5);
+ for(let i of [-1,1]){
+  const x=i*11,y=i*5.5;
+  line(c,'#263c46',2.5,x-3,y+2,x-1,y-5,x+5,y-8,x+6,y-17);
+  line(c,'#263c46',2.4,x+3,y-6,x+4,y-.5)
+ }
+ for(let i=0;i<3;i++){
+  const dx=-3+i*3.2,y=-4.5-dx/2;
+  line(c,'#663820',3.1,-13+dx,y-6.5,13+dx,y+6.5);line(c,'#ca722e',2,-13+dx,y-7,13+dx,y+6);
+  line(c,'#ffd77d',.75,-13+dx,y-7.5,13+dx,y+5.5)
+ }
+ for(let i=0;i<2;i++){
+  const v=-15+i*3.4;line(c,'#5c3928',3.9,-8,v-6.5,18,v+6.5);
+  line(c,'#e89036',2.75,-8,v-6.7,18,v+6.3);line(c,'#ffdf92',.8,-8,v-7.5,18,v+5.5);
+  for(let p of [-6,16])oval(c,'#6c461f',p,v+(p-5)/2,.6);
+ }
 }
 function fountain(c,t){
  for(const [col,y,w] of [['#ba7950',1,45],['#f9daa2',-2,45],['#fff1cc',-4,43],['#66bada',-4,38],['#4de0dc',-3,36]])oval(c,col,0,y,w,w*.46);
@@ -101,16 +140,17 @@ function fountain(c,t){
 const sprites=new Map();
 export function drawThing(c,id,t,n,rot,defs){
  const def=defs[id];
- if(def.frames){const a=def.frames;let s=a[id==='ssk1'?(rot*3+floor(t*4)%3)%a.length:rot%a.length];
-  const k=Math.min(1.35,66/s.width,92/s.height);c.drawImage(s,round(-s.width*k/2),round(-s.height*k+4),round(s.width*k),round(s.height*k));return;}
+ if(def.family==='wood'){drawWood(c,id,t,rot);return}
+ if(def.family==='stone'){c.save();if(id==='tmm1')c.scale(.78,.78);drawStone(c,id,t,rot);c.restore();return}
+ if(def.family==='spooky'){drawSpooky(c,id,t,id==='smskull'?rot^2:rot);return}
  if(id==='coaster'){drawCoaster(c,t);return}
  if(def.group==='rides'){drawRide(c,id,t,n%11);return}
  if(def.group==='shops'||id==='gate'){drawKiosk(c,id,t,rot);return}
  if(id==='fountain'){fountain(c,t);return}
  if(id==='path'){diamond(c,0,0,'#b08b6c');diamond(c,0,-3,'#fcdea2',1,'#fff3d3');return}
- const key=id+(n%12);
+ const key=id+(id==='bench'||id==='lamp'?0:n%8);
  if(!sprites.has(key)){
-  const a=document.createElement('canvas');a.width=100;a.height=128;const d=a.getContext('2d');d.translate(50,106);
+  const a=document.createElement('canvas');a.width=216;a.height=360;const d=a.getContext('2d');d.scale(3,3);d.translate(36,100);
   switch(id){
    case 'oak':case 'maple':case 'pine':tree(d,id,24+n%12);break;
    case 'flowers':flowers(d,12+n%12);break;
@@ -120,11 +160,11 @@ export function drawThing(c,id,t,n,rot,defs){
   }
   sprites.set(key,a)
  }
- c.drawImage(sprites.get(key),-50,-106)
+ c.drawImage(sprites.get(key),-36,-100,72,120)
 }
 const dirs=[[0,-1],[1,0],[0,1],[-1,0]],sides=[[-32,0],[0,-16],[32,0],[0,16]];
 export function terrain(map,defs,grid){
- let a=document.createElement('canvas');a.width=2120;a.height=1152;let c=a.getContext('2d',{alpha:false});c.translate(1060,576);
+ let a=document.createElement('canvas');a.width=3180;a.height=1728;let c=a.getContext('2d',{alpha:false});c.scale(1.5,1.5);c.translate(1060,576);
  c.fillStyle='#42bacc';c.fillRect(-1060,-576,2120,1152);
  const g=c.createRadialGradient(0,-40,220,0,-40,906);g.addColorStop(0,'#80ead5');g.addColorStop(.52,'#55d4d5');g.addColorStop(.80,'#42bacc');g.addColorStop(1,'#42bacc');c.fillStyle=g;c.fillRect(-1060,-576,2120,1152);
  for(let k=0;k<7000;k++){
@@ -148,10 +188,13 @@ export function terrain(map,defs,grid){
   let f=floor(4+sin(i*1.6+j)*1.5+sin(j*.87)*1.3+r()*1.7);
   let grass='rgb('+(127+4*f)+','+(184+3*f)+','+(52+3*f)+')';
   diamond(c,x,y,grass,1.04);
-  for(let n=0;n<43;n++){
-   let dx=(r()-.5)*31,dy=(r()-.5)*31;
-   rect(c,n%3?'#43883134':'#fffa834c',round(x+dx-dy),round(y+(dx+dy)/2),1+r()*2,1+r()*.8);
-   if(n%19===0)rect(c,'#f5ff9b95',x+dx-dy+2,y+(dx+dy)/2-1,1.6,1.5);
+  for(let n=0;n<18;n++){
+   const dx=(r()-.5)*29,dy=(r()-.5)*29,u=x+dx-dy,v=y+(dx+dy)/2;
+   oval(c,n%3?'#4e8d3522':'#fffe9a41',u,v,1.1+r()*1.9,.4+r()*.5);
+   if(n%7===0){
+    poly(c,'#4a902f66',u-2.5,v-1.9,u,v-.6,u+.7,v-3,u+1,v-.4,u+3,v-1.9,u+.8,v+.7,u-.8,v+.7);
+    oval(c,'#fbf69b8c',u+1,v+.65,1.3,.42)
+   }
   }
  }
  for(const b of map.values())if(b.id==='path'||b.id==='gate'){
@@ -173,25 +216,12 @@ export function terrain(map,defs,grid){
  for(const b of map.values()){
   if(b.id==='path')continue;const s=defs[b.id].size-1,[x,y]=pt(b.x+s/2,b.y+s/2);
   const w=b.id==='coaster'?110:s>0?32+s*10:b.id==='lamp'?5:16;
+  if(defs[b.id].family)continue;
   oval(c,'#23481e3d',x+w*.24,y+1,w,w*.42);
   if(s>0)oval(c,'#27441f2b',x+w*.09,y,w*.97,w*.33);
  }
  return a;
 }
-const shirts=['#ff4041','#ffeb47','#2983f4','#fa6f9f','#30cabe','#ff7a1a','#7c46ba','#fff9eb','#3aab5f','#ed4c30','#29b4ee','#552f87'];
-export function guest(c,n,t,dx,dy){
- const face=dx<0?-1:1,k=sin(t*10+n)*2,h=dy>=0;
- const shirt=shirts[n%12],hair=['#552a22','#271f2a','#e39528','#703022','#e3a339'][n%5],skin=['#f3ac6e','#c67d45','#ffd098','#ae663c','#ffc381'][n%5];
- oval(c,'#72543170',1,0,4,1.8);
- for(let m of [-1,1]){line(c,'#2e4667',2,m,-6,m+k*m,-1);rect(c,'#432c2a',m+k*m-1,-1,2.5,1.6)}
- c.translate(0,-round(abs(k)*.5));
- rect(c,'#463748',-3,-10,6,6);rect(c,shirt,-3,-11,6,6);rect(c,'#ffffff60',-3,-11,2,5);
- line(c,skin,1.8,-3*face,-9,(-3+k)*face,-6);
- oval(c,hair,0,-14,3.6,3.8);if(h){rect(c,skin,face>0?-2:-3,-15,5,4.5);rect(c,'#423539',face*2,-14,1,1)}
- if(n%4===1){rect(c,shirts[(n+3)%12],-3,-18,6,3);rect(c,shirts[(n+3)%12],face>0?-3:-5,-16,9,1.7)}
- if(n%17===3){line(c,'#595041',.65,3,-7,6,-23);oval(c,'#77303d',6,-26,4.2,5.3);oval(c,shirt,6,-27,4,5);oval(c,'#ffffffad',5,-29,1.4)}
-}
-
 // Riverside landing aligned with the entrance.
 export function pier(c){
  c.save();c.translate(...pt(15,23));

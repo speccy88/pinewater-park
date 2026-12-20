@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {eachTile} from './world.js';
-import {index} from './art.js';
+import {eachTile} from './world.js?v=2';
+import {index} from './art.js?v=2';
 export const DAY=800;
 export function simulation(engine,defs){
  const guests=new Int32Array(engine.memory.buffer,engine.walkers(),280*8);

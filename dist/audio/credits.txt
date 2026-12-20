@@ -33,3 +33,44 @@ minimize_008.wav       → remove.mp3  −6 dB
 
 These audio files retain the CC0 dedication independently of the game's software license.
 Les fichiers audio conservent leur statut CC0 indépendamment de la licence du logiciel.
+
+Pinewater Park
+Additional music / Musique additionnelle
+
+The six recordings below were released by their authors under CC0 1.0 Universal.
+Les créateurs des six enregistrements suivants les ont publiés sous CC0 1.0 universelle.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Audio levels were adjusted using FFmpeg. Files were converted to stereo MP3 at 128 kb/s and 44.1 kHz.
+Les niveaux sonores ont été ajustés avec FFmpeg. Les fichiers ont été convertis en MP3 stéréo à 128 kbit/s et à 44,1 kHz.
+
+swing.mp3    Catchy Swing — Doge
+https://opengameart.org/content/catchy-swing
+https://opengameart.org/sites/default/files/catchyswing.ogg
+60 s   -19.2 LUFS   volume=-1.20dB
+
+summer.mp3    Summers — symphony
+https://soundcloud.com/symphony
+https://opengameart.org/content/summers
+https://opengameart.org/sites/default/files/symphony%20-%20summers_0.mp3
+175 s   -18.1 LUFS   volume=-4.60dB
+
+sunny.mp3    Sunny City — MintoDog
+https://opengameart.org/content/sunny-city
+https://opengameart.org/sites/default/files/sunny_city_bpm120_0.ogg
+80 s   -18.0 LUFS   volume=-6.90dB
+
+bright.mp3    Bright Eyes — tomcat
+https://opengameart.org/content/bright-eyes
+https://opengameart.org/sites/default/files/bright_eyes.ogg
+67 s   -18.0 LUFS   volume=-5.50dB
+
+island.mp3    Happy Vibes — Ruskerdax
+https://opengameart.org/content/happy-vibes
+https://opengameart.org/sites/default/files/ruskerdax_-_happy_vibes.mp3
+46 s   -18.0 LUFS   volume=-7.90dB
+
+horns.mp3    Happy Melody — Rami99
+https://opengameart.org/content/happy-melody
+https://opengameart.org/sites/default/files/happy_melody.ogg
+98 s   -18.0 LUFS   volume=-1.70dB

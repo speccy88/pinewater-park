@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {land,index,rand} from './art.js';
-import {decodeOG} from './og.js';
+import {land,index,rand} from './art.js?v=2';
+
 export const groups={rides:['Rides','Manèges'],shops:['Shops','Kiosques'],path:['Paths','Allées'],nature:['Nature','Nature'],decor:['Scenery','Décors'],remove:['Remove','Retirer']};
-export function catalog(og){
+export function catalog(){
  const d=Object.create(null);
  function item(id,group,en,fr,cost,size=1,price=0,upkeep=0,cap=0,appeal=0){
   d[id]={id,group,en,fr,cost,size,price,upkeep,cap,appeal};
@@ -19,14 +19,29 @@ export function catalog(og){
  item('path','path','Stone path','Allée pavée',12);
  item('oak','nature','Oak','Chêne',35);item('pine','nature','Fir','Sapin',30);item('maple','nature','Red maple','Érable rouge',50);item('flowers','nature','Flower bed','Platebande',25);item('hedge','nature','Hedge','Haie',15);
  item('fountain','decor','Fountain','Fontaine',280,2);item('lamp','decor','Street lamp','Lampadaire',55);item('bench','decor','Bench','Banc',40);
- for(const a of og){item(a.id,'decor',a.en,a.fr,45);d[a.id].frames=a.frames}
+ const scenery=[
+  ['tbr1','Oak barrel','Tonneau de chêne','wood'],
+  ['tbr2','Wooden cask','Baril de bois','wood'],
+  ['tbr3','Barrel on its side','Tonneau couché','wood'],
+  ['tbr4','Tall barrel','Grand tonneau','wood'],
+  ['tml','Stacked logs','Pile de billots','wood'],
+  ['tmw','Wagon wheels','Roues de chariot','wood'],
+  ['smskull','Giant skull','Crâne géant','spooky'],
+  ['ssk1','Skeleton','Squelette','spooky'],
+  ['tdt1','Twisted tree','Arbre tordu','spooky'],
+  ['tdt2','Bare tree','Arbre dénudé','spooky'],
+  ['tdt3','Broken tree','Arbre cassé','spooky'],
+  ['tgs1','Stone marker','Stèle en pierre','stone'],
+  ['tgs2','Rounded headstone','Pierre tombale arrondie','stone'],
+  ['tgs3','Narrow headstone','Pierre tombale étroite','stone'],
+  ['tgs4','Carved marker','Stèle sculptée','stone'],
+  ['tmm1','Mausoleum','Mausolée','stone'],
+  ['tmm2','Tall monument','Grand monument','stone'],
+  ['tmm3','Stone monument','Monument en pierre','stone'],
+  ['wallrk32','Stone wall','Mur de pierre','stone']
+ ];
+ for(const [id,en,fr,family] of scenery){item(id,'decor',en,fr,45);d[id].family=family;d[id].rotates=true}
  return d;
-}
-export function custom(b64,defs){
- if(!b64){delete defs.custom;return}
- if(typeof b64!=='string'||b64.length>270000)throw Error();
- const frames=decodeOG(Uint8Array.from(atob(b64),ch=>ch.charCodeAt(0)).buffer);
- defs.custom={...defs.tbr1,id:'custom',en:'Imported scenery',fr:'Décor importé',frames};
 }
 export function entry(id,x,y,defs,rot=0,wild=false){
  const d=defs[id];return {id,x,y,rot,wild,...(d.price?{price:d.price,riders:0,revenue:0,open:true}:{})};
@@ -64,13 +79,16 @@ export function initial(defs,blank=false){
    put(f<.38?'pine':f<.85?'oak':f<.905?'maple':'hedge',i,j,0,true);
   }
  }
- return {format:'pinewater-1',name:'Pinewater Park',cash:blank?24000:12500,ticks:0,admitted:0,profit:0,last:0,objects,custom:'',visitors:blank?0:112,seed:71611,goals:0};
+ return {format:'pinewater-1',name:'Pinewater Park',cash:blank?24000:12500,ticks:0,admitted:0,profit:0,last:0,objects,visitors:blank?0:112,seed:71611,goals:0};
 }
 export function validate(raw,defs){
  const v=typeof raw==='string'?JSON.parse(raw):raw;
  const num=(n,min=0,max=1e10)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
  if(!v||v.format!=='pinewater-1'||!Array.isArray(v.objects)||v.objects.length>1024||typeof v.name!=='string'||!v.name.trim()||v.name.length>34||!num(v.cash,-1e10)||!num(v.ticks)||!num(v.visitors,0,280)||!num(v.goals,0,4)||!num(v.admitted)||!num(v.profit,-1e10)||!num(v.last,-1e10)||!num(v.seed,-2147483648,2147483647))throw Error();
- const safe=Object.assign(Object.create(null),defs);custom(v.custom,safe);
+ // Legacy artwork is discarded without decoding. Preserve occupied cells and rotations.
+ delete v.custom;
+ for(const b of v.objects)if(b?.id==='custom')b.id='tbr1';
+ const safe=defs;
  let gates=0,used=new Set();
  for(const b of v.objects){
   if(!b||typeof b.id!=='string'||!safe[b.id]||!num(b.x,0,31)||!num(b.y,0,31)||!num(b.rot,0,3)||typeof b.wild!=='boolean')throw Error();

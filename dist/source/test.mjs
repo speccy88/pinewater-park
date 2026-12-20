@@ -2,7 +2,7 @@
 import fs from 'node:fs';import assert from 'node:assert/strict';
 import {initial,catalog,validate,entry} from '../world.js';
 import {simulation} from '../sim.js';
-const defs=catalog(fs.readdirSync('og').filter(x=>x.endsWith('.dat')).map(x=>({id:x.slice(0,-4)})));
+const defs=catalog();
 const bytes=fs.readFileSync('park.wasm');
 const sim=simulation((await WebAssembly.instantiate(bytes)).instance.exports,defs);
 const s=initial(defs);sim.load(s);
@@ -21,3 +21,10 @@ for(let i=0;i<150;i++)sim.tick();const roll=sim.snapshot();
 sim.load(validate(pack,defs));for(let i=0;i<150;i++)sim.tick();assert.deepEqual(sim.snapshot(),roll);
 sim.update();sim.state.objects=sim.state.objects.filter(b=>b.id!=='path');sim.rebuild();assert(sim.entities.every(b=>!b.linked));test(1000);assert.equal(sim.engine.count(),0);
 sim.load(initial(defs,true));test(100);console.log('OK')
+
+const oldPark=initial(defs);oldPark.custom='unused';const plant=oldPark.objects.find(b=>b.wild);
+plant.id='custom';plant.rot=3;plant.wild=false;
+const restored=validate(JSON.stringify(oldPark),defs);
+assert(!('custom' in restored));assert(restored.objects.some(b=>b.x===plant.x&&b.y===plant.y&&b.rot===3&&b.id==='tbr1'));
+assert.equal(Object.values(defs).filter(v=>v.rotates).length,19);
+console.log('Scenery migration passed');

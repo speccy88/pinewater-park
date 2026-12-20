@@ -1,10 +1,10 @@
 // Pinewater Park, 2026. SPDX-License-Identifier: GPL-3.0-only
-import {pt,tile,index,land,boat,terrain,diamond,drawThing,guest,rand} from './art.js';
-import {initial,entry,catalog,eachTile,groups,custom,validate} from './world.js';
-import {loadOG} from './og.js';
-import {simulation,DAY} from './sim.js';
-import {icon} from './icons.js';
-import {audio} from './sound.js';
+import {pt,tile,index,land,boat,terrain,diamond,drawThing,guest,rand} from './art.js?v=2';
+import {initial,entry,catalog,eachTile,groups,validate} from './world.js?v=2';
+
+import {simulation,DAY} from './sim.js?v=2';
+import {icon} from './icons.js?v=2';
+import {audio,tracks} from './sound.js?v=2';
 const $=s=>document.querySelector(s), el=id=>document.getElementById(id);
 const canvas=$('#screen'),ctx=canvas.getContext('2d',{alpha:false}),modal=$('#modal'),drawer=$('#drawer');
 const {min,max,abs,round,floor,hypot}=Math;
@@ -25,7 +25,7 @@ function note(msg,error=false){
  if(error)audio.effect('error');
 }
 function load(v){
- custom(v.custom,defs);sim.load(v);s=sim.state;undo=[];mode=tool='';hover=confirmCell=null;ground=null;age=s.ticks/8;delay=0;speed=1;dirty=true;
+ sim.load(v);s=sim.state;undo=[];mode=tool='';hover=confirmCell=null;ground=null;age=s.ticks/8;delay=0;speed=1;dirty=true;
 }
 function save(k=key,explicit=false){
  if(saveBlocked&&!explicit)return false;
@@ -72,11 +72,11 @@ function hud(){
  update();buildUI()
 }
 function preview(el,id){
- const c=el.getContext('2d');el.width=160;el.height=140;
+ const c=el.getContext('2d');el.width=240;el.height=210;c.scale(1.5,1.5);
  let scale=({coaster:.42,gate:1,wheel:.61,carousel:.86,tower:.57,swing:.78,ice:1,burger:1,drinks:1,fountain:1.55})[id]||1.55;
- if(defs[id].frames)scale=min(3.5,100/defs[id].frames[0].height,132/defs[id].frames[0].width)/1.18;
+ if(defs[id].rotates)scale=defs[id].family==='wood'?2.8:defs[id].family==='spooky'?1.49:id.startsWith('tgs')?2.24:1.85;
  const lift=({coaster:44,wheel:32,carousel:34,tower:29,swing:32,ice:33,burger:33,drinks:33,path:56,bench:58,flowers:55,hedge:51,fountain:44})[id]||20;
- c.translate(80,140-lift);c.scale(scale,scale);drawThing(c,id,0,3,id==='smskull'?2:0,defs)
+ c.translate(80,140-(defs[id].rotates?(defs[id].family==='wood'?30:26):lift));c.scale(scale,scale);drawThing(c,id,.6,3,id===tool?turn:id==='smskull'?2:0,defs)
 }
 function buildUI(){
  canvas.classList.toggle('build',!!mode);document.body.classList.toggle('building',!!mode);
@@ -89,10 +89,10 @@ function buildUI(){
   let action=confirmCell?button('place',icon('check',18)+tr('Place','Placer'),'','primary'):'';
   if(line)html='<div class="panel prompt"><span>'+line+'</span>'+back+close+'</div>';
   else{
-   let list=Object.values(defs).filter(a=>a.group===mode);if(mode==='decor'&&defs.custom)list=[defs.custom,...list.filter(a=>a.id!=='custom')];
+   let list=Object.values(defs).filter(a=>a.group===mode);
    const hint=tr('Tap a tile to place','Touchez une case pour placer')+' · '+d.size+' × '+d.size;
-   html='<div class="hint">'+hint+'</div><div class="panel sub"><div class="shelf">'+list.map(a=>button('pick:'+a.id,'<canvas data-pic="'+a.id+'"></canvas>'+a[lang]+'<span>'+money(a.cost)+'</span>','',tool===a.id?'on':'')).join('')+(mode==='decor'?button('art',icon('image-plus')+tr('Import .dat','Importer .dat'),'','soft'):'')+'</div><div class="tools">'+back+close+'</div></div>';
-   if(action||d.frames)html='<div class="panel prompt" style="width:max-content;margin:0 auto 6px;padding:3px 6px">'+(d.frames?sq('turn','rotate-cw',tr('Rotate','Pivoter')):'')+action+'</div>'+html;
+   html='<div class="hint">'+hint+'</div><div class="panel sub"><div class="shelf">'+list.map(a=>button('pick:'+a.id,'<canvas data-pic="'+a.id+'"></canvas>'+a[lang]+'<span>'+money(a.cost)+'</span>','',tool===a.id?'on':'')).join('')+'</div><div class="tools">'+back+close+'</div></div>';
+   if(action||d.rotates)html='<div class="panel prompt" style="width:max-content;margin:0 auto 6px;padding:3px 6px">'+(d.rotates?sq('turn','rotate-cw',tr('Rotate','Pivoter')):'')+action+'</div>'+html;
   }
  }
  drawer.innerHTML=html;drawer.querySelectorAll('[data-pic]').forEach(e=>preview(e,e.dataset.pic));
@@ -138,8 +138,8 @@ function paint(){
  dirty=false;
  const c=ctx,k=cam.k*D,cx=round(D*W/2-cam.x*k),cy=round(D*H/2-cam.y*k);
  c.setTransform(1,0,0,1,0,0);c.fillStyle='#42bacc';c.fillRect(0,0,canvas.width,canvas.height);
- c.setTransform(k,0,0,k,cx,cy);c.imageSmoothingEnabled=cam.k<1.7;
- if(!ground)ground=terrain(sim.anchors,defs,!!mode);c.drawImage(ground,-1060,-576);
+ c.setTransform(k,0,0,k,cx,cy);c.imageSmoothingEnabled=true;c.imageSmoothingQuality="medium";
+ if(!ground)ground=terrain(sim.anchors,defs,!!mode);c.drawImage(ground,-1060,-576,2120,1152);
  const t=age,list=[];hit=[];
  const visible=(x,y,w=60,h=110)=>abs(x-cam.x)<W/(2*cam.k)+w&&y+90>cam.y-H/(2*cam.k)&&y-h<cam.y+H/(2*cam.k);
  for(let i=0;i<400;i++){
@@ -171,8 +171,10 @@ function paint(){
    if(ghost?.wild?.has(b))c.globalAlpha=.29;
    if(ghost?.b===b&&mode==='remove')c.globalAlpha=.56;
    const id=b.id,def=defs[id];
+   if(b.wild&&[[-1,-1],[-2,-2],[-1,-2],[-2,-1]].some(([dx,dy])=>defs[sim.cells.get(index(b.x+dx,b.y+dy))?.id]?.rotates))c.scale(.58,.58);
    drawThing(c,id,b.open===false||b.linked===false?0:t,index(b.x,b.y),b.rot,defs);
    if(bounds[id])hit.push({...o,size:bounds[id]});
+   else if(def.rotates)hit.push({...o,size:def.family==='spooky'?[25,60,6]:def.family==='wood'?[17,27,6]:[17,id.startsWith('tgs')?30:44,5]});
    if(def.price&&(!b.linked||!b.open)){
     const y=-(bounds[id][1]+9);c.fillStyle='#b43827';c.beginPath();c.arc(0,y,11,0,Math.PI*2);c.fill();
     c.fillStyle='white';c.font='900 15px Nunito';c.textAlign='center';c.fillText(!b.open?'Ⅱ':'!',0,y+5)
@@ -248,13 +250,35 @@ function pane(title,body){
  modal.querySelectorAll('[data-pic]').forEach(e=>preview(e,e.dataset.pic))
 }
 const table=rows=>'<div class="table">'+rows.map(([l,r])=>'<span>'+l+'</span><b>'+r+'</b>').join('')+'</div>';
+function trackName(i){
+ const [,name,author]=tracks[i];return '<span class="trackinfo"><strong>'+name+'</strong><small>'+author+'</small></span>'
+}
+function nowPlaying(){
+ return button('music',icon('music-2',22)+trackName(audio.track),tr('Playlist','Liste de lecture'),'trackbutton')+sq('next','skip-forward',tr('Next track','Piste suivante'))
+}
+function songs(){
+ return tracks.map((a,i)=>button('track:'+i,(i===audio.track?icon(audio.paused?'pause':'music-2'):icon('play',15))+trackName(i),'','song'+(i===audio.track?' active':''))).join('')
+}
+function volControl(){
+ return '<label class="line">'+tr('Music volume','Volume de la musique')+'<input data-vol="0" type="range" min="0" max="100" value="'+round(audio.levels[0]*100)+'"></label>'
+}
+function player(){
+ return sq('previous','skip-back',tr('Previous track','Piste précédente'))+sq('togglePlay',audio.paused?'play':'pause',audio.paused?tr('Play music','Lire la musique'):tr('Pause music','Suspendre la musique'),'main')+sq('next','skip-forward',tr('Next track','Piste suivante'))+sq('repeat','repeat',audio.repeat?tr('Turn off repeat','Désactiver la répétition'):tr('Repeat track','Répéter la piste'),audio.repeat?'sq on':'sq soft');
+}
+document.addEventListener('park-audio',()=>{
+ if(!modal.open)return;
+ if(el('nowplaying'))el('nowplaying').innerHTML=nowPlaying();
+ if(el('songs')){el('player').innerHTML=player();el('songs').innerHTML=songs()}
+ let range=$('[data-vol="0"]');if(range)range.value=round(audio.levels[0]*100);
+ const b=$('[data-act=toggle]');if(b)b.innerHTML=icon(audio.enabled?'volume-2':'volume-x')+(audio.enabled?tr('On','Activé'):tr('Off','Désactivé'));
+});
+document.addEventListener('park-audio-error',()=>note(tr('The track could not be loaded.','Le chargement de la piste a échoué.')));
 function show(id){
  slug=id;
  const title=tr('Saved parks','Parcs sauvegardés'),label=tr('Settings','Réglages'),report=tr('Park report','Rapport du parc'),goals=tr('Park goals','Objectifs du parc'),help=tr('How to play','Comment jouer'),credits=tr('Credits and source code','Crédits et code source');
- const info=tr('OpenGraphics scenery','Décors OpenGraphics');
  const newPark=tr('New park','Nouveau parc');
  if(id==='menu')pane(s.name,
-  row('report','chart-no-axes-combined',report)+row('goals','trophy',goals)+row('files','save',title)+row('settings','settings',label)+row('help','circle-help',help)+row('new','plus',newPark)+row('about','info',credits)
+  row('report','chart-no-axes-combined',report)+row('goals','trophy',goals)+row('music','music-2',tr('Music','Musique'))+row('files','save',title)+row('settings','settings',label)+row('help','circle-help',help)+row('new','plus',newPark)+row('about','info',credits)
  );
  if(id==='report'){
   const count=sim.entities.filter(b=>b.linked&&b.open).length;
@@ -272,11 +296,11 @@ function show(id){
  if(id==='item'){
   const b=selected,d=defs[b.id],p=index(b.x,b.y);
   const state=!b.open?tr('Closed','Fermé'):!b.linked?tr('Needs a path to the entrance','Il faut une allée vers l’entrée'):tr('Open','Ouvert');
-  pane(d[lang],'<div class="line box"><canvas class="thumb" data-pic="'+d.id+'"></canvas><b>'+(d.price?state:d.frames?'OpenGraphics':tr('Landscaping','Aménagement'))+'</b></div>'+
+  pane(d[lang],'<div class="line box"><canvas class="thumb" data-pic="'+d.id+'"></canvas><b>'+(d.price?state:d.rotates?tr('Scenery','Décor'):tr('Landscaping','Aménagement'))+'</b></div>'+
    (d.price?'<div class="line"><b>'+tr('Price','Prix')+'</b><span>'+sq('lower','minus',tr('Lower price','Réduire le prix'),'tool')+'<strong>'+money(b.price)+'</strong>'+sq('raise','plus',tr('Raise price','Augmenter le prix'),'tool')+'</span></div>'+
     table([[tr('Current guests','Visiteurs actuels'),E.stat(p,1)+' / '+d.cap],[tr('Total visits','Visites totales'),number(b.riders+E.stat(p,2))],[tr('Sales','Ventes'),money(b.revenue+E.stat(p,3))],[tr('Daily cost','Coût par jour'),money((b.open?d.upkeep:floor(d.upkeep/5))*10)]])+
     button('switch',b.open?tr('Close for now','Fermer temporairement'):tr('Open','Ouvrir'),'','soft'):'')+
-   (d.frames?button('spin',icon('rotate-cw')+tr('Rotate','Pivoter'),'','soft'):'')+button('sell',icon('trash-2')+tr('Remove','Retirer')+' · +'+money(floor(d.cost/2)),'','red soft'));
+   (d.rotates?button('spin',icon('rotate-cw')+tr('Rotate','Pivoter'),'','soft'):'')+button('sell',icon('trash-2')+tr('Remove','Retirer')+' · +'+money(floor(d.cost/2)),'','red soft'));
  }
  if(id==='settings'){
   const language=tr('Language','Langue');
@@ -284,8 +308,11 @@ function show(id){
   pane(label,'<div class="line"><strong>'+language+'</strong><div class="btns">'+button('lang:en','English','',lang==='en'?'on':'soft')+button('lang:fr','Français','',lang==='fr'?'on':'soft')+'</div></div>'+rule+
    '<div class="line"><b>'+tr('Sound','Son')+'</b>'+button('toggle',icon(audio.enabled?'volume-2':'volume-x')+(audio.enabled?tr('On','Activé'):tr('Off','Désactivé')),'','soft')+'</div>'+
    vol(0,tr('Music','Musique'))+vol(1,tr('Sound effects','Effets sonores'))+
-   '<div class="line box"><span>'+icon('music-2')+'<b>'+(audio.track?'Loop Town':'Day in the Park')+'</b></span>'+sq('next','skip-forward',tr('Next track','Piste suivante'))+'</div>'+rule+
-   row('art','image-plus',info)+row('help','circle-help',help)+row('about','info',credits))
+   '<div class="musicbox" id="nowplaying">'+nowPlaying()+'</div>'+rule+
+   row('help','circle-help',help)+row('about','info',credits))
+ }
+ if(id==='music'){
+  pane(tr('Music','Musique'),'<div id="player">'+player()+'</div><div class="songlist" id="songs">'+songs()+'</div>'+rule+volControl()+button('settings',icon('settings')+label,'','soft'));
  }
  if(id==='files'){
   let last=null;try{last=JSON.parse(read(slot))}catch{}
@@ -296,7 +323,6 @@ function show(id){
    '<small>'+tr('Only Pinewater Park files are supported.','Seuls les fichiers de Pinewater Park sont compatibles.')+'</small>')
  }
  if(id==='new')pane(newPark,'<p>'+tr('This replaces your current park. Save a checkpoint or export it first to keep a copy.','Cette action remplacera votre parc actuel. Créez un point de sauvegarde ou exportez le parc pour en garder une copie.')+'</p>'+button('blank',tr('Empty park · $24,000','Terrain libre · 24 000 $'),'','primary')+button('preset',tr('Starter park · $12,500','Parc de départ · 12 500 $'),'','soft')+row('files','save',title));
- if(id==='art')pane(info,'<p>'+tr('All 19 built-in OpenGraphics objects are in Scenery. You can also import a raw images.dat sprite set you have permission to use.','Les 19 objets OpenGraphics se trouvent dans Décors. Vous pouvez aussi importer un fichier brut images.dat que vous avez le droit d’utiliser.')+'</p><small>'+tr('One custom set per park, up to 200 KB. Replacing it changes every copy in this park. The file stays in the browser and is included in park exports.','Un ensemble personnalisé par parc, jusqu’à 200 ko. Son remplacement modifie toutes ses copies dans le parc. Il est conservé dans le navigateur et inclus dans les exportations.')+'</small>'+button('browseArt',icon('image-plus')+tr('Choose images.dat','Choisir images.dat'),'','primary')+button('browseDecor',tr('View scenery','Voir les décors'),'','soft'));
  if(id==='help')pane(help,
   '<h3>'+tr('Navigation','Navigation')+'</h3><p>'+tr('Drag to pan. Pinch, scroll or use + and − to zoom. Tap a ride or shop to change its price, check visits or close it.','Glissez pour déplacer la carte. Pincez, utilisez la molette ou les boutons + et − pour zoomer. Touchez un manège ou un kiosque pour voir les visites, modifier le prix ou le fermer.')+'</p>'+
   '<h3>'+tr('Construction','Construction')+'</h3><p>'+tr('Pick a category, then an object. Click a free tile or tap to preview and confirm. Paths and removal work with one tap. Wild trees clear automatically. Use Undo to reverse construction.','Choisissez une catégorie et un objet. Cliquez sur une case libre ou touchez-la pour prévisualiser et confirmer. Pour les allées et le retrait, un toucher suffit. Les arbres sauvages disparaissent automatiquement. La commande Annuler rétablit le terrain.')+'</p>'+
@@ -304,13 +330,12 @@ function show(id){
   '<h3>'+tr('Play offline','Jouer hors ligne')+'</h3><p>'+tr('Open in Safari and choose Share, then Add to Home Screen. Launch once online from the icon. Export before switching between browser and installed app.','Dans Safari, choisissez Partager, puis Sur l’écran d’accueil. Lancez le jeu une première fois en ligne depuis l’icône. Exportez votre parc avant de passer du navigateur à l’app installée.')+'</p><small id="offline">'+tr('Checking offline files…','Vérification des fichiers hors ligne…')+'</small>'+row('files','save',title));
  if(id==='help')cachesReady();
  if(id==='about')pane(credits,
-  '<h3>Pinewater Park · 1.0</h3><small>'+tr('Original game and C++ simulation. No affiliation with OpenRCT2. Distributed under GPLv3, without warranty.','Jeu et simulation C++ originaux, sans affiliation avec OpenRCT2. Distribution sous GPLv3, sans garantie.')+'</small>'+
+  '<h3>Pinewater Park · 2.0</h3><small>'+tr('Original artwork and C++ simulation. Distributed under GPLv3, without warranty.','Illustrations et simulation C++ originales. Distribution sous GPLv3, sans garantie.')+'</small>'+
   '<div class="about"><a href="source/pinewater.zip" download>'+tr('Game source and build scripts','Code source et scripts de compilation')+'</a><br><a href="LICENSE.txt" target="_blank">GNU GPL v3</a> · <a href="source/README.txt" target="_blank">'+tr('Build notes','Compilation')+'</a></div>'+rule+
-  '<h3>OpenGraphics</h3><p>Oli414 · Joshua Jacobs</p><small>'+tr('19 scenery sets with a custom palette.','19 ensembles de décors avec une palette personnalisée.')+'</small><div><a href="og/credits.txt" target="_blank">'+tr('Art credits','Crédits graphiques')+'</a> · <a href="https://github.com/OpenRCT2/OpenGraphics/archive/930b0140685f85db92147af832080e8df12d8d4e.zip" target="_blank" rel="noopener">'+tr('Blender source files','Fichiers sources Blender')+'</a></div>'+rule+
-  '<h3>'+tr('Music and sound','Musique et son')+'</h3><p>Day in the Park · SterlingRay<br>Loop Town · Fupi<br>Interface Sounds · Kenney</p><a href="audio/credits.txt" target="_blank">'+tr('Audio credits and CC0 sources','Crédits et sources audio CC0')+'</a>'+rule+'<div><a href="source/nunito-OFL.txt" target="_blank">Nunito Sans</a> · <a href="source/lucide.txt" target="_blank">Lucide Icons</a></div>');
+  '<h3>'+tr('Music and sound','Musique et son')+'</h3><p>'+tracks.map(a=>a[1]+' · '+a[2]).join('<br>')+'<br>Interface Sounds · Kenney</p><a href="audio/credits.txt" target="_blank">'+tr('Audio credits and CC0 sources','Crédits et sources audio CC0')+'</a>'+rule+'<div><a href="source/nunito-OFL.txt" target="_blank">Nunito Sans</a></div>');
 }
 async function cachesReady(){
- let ok=false;try{let r=await navigator.serviceWorker.getRegistration();ok=!!r?.active&&!!(await caches.match('./park.wasm'))&&!!(await caches.match('./index.html'))}catch{}
+ let ok=false;try{let r=await navigator.serviceWorker.getRegistration();ok=!!r?.active&&!!(await caches.match('./park.wasm'))&&!!(await caches.match('./index.html'))&&!!(await caches.match('./wood.js'))&&!!(await caches.match('./audio/horns.mp3'))}catch{}
  if(el('offline'))el('offline').textContent=ok?tr('Game files are cached on this device.','Les fichiers du jeu sont en cache sur cet appareil.'):tr('Offline files are not ready. Keep this device online.','Les fichiers hors ligne ne sont pas prêts. Gardez cet appareil connecté.')
 }
 function replace(v){load(v);center();close();hud();save(key,true)}
@@ -321,7 +346,7 @@ function confirmLoad(state){
 }
 function act(action){
  const [id,value]=action.split(':');audio.start();if(!['sound','toggle','place'].includes(id))audio.effect('click');
- if(['goals','report','menu','settings','files','help','about','new','art','rename'].includes(id)){show(id);return}
+ if(['goals','report','menu','settings','files','help','about','new','rename','music'].includes(id)){show(id);return}
  switch(id){
  case 'close':close();break;
  case 'speed':chooseSpeed(+value);break;
@@ -329,20 +354,23 @@ function act(action){
  case 'pick':choose(mode,value);break;
  case 'clear':choose('');break;
  case 'undo':undoBuild();break;
- case 'turn':turn=(turn+1)%defs[tool].frames.length%4;dirty=true;break;
+ case 'turn':turn=(turn+1)%4;buildUI();break;
  case 'place':if(confirmCell)edit(...confirmCell);break;
  case 'center':center();break;
  case 'in':zoom(1.25);break;
  case 'out':zoom(.8);break;
  case 'sound':case 'toggle':audio.toggle();hud();if(modal.open)show('settings');break;
- case 'next':audio.next();show('settings');break;
+ case 'next':case 'previous':audio.next(id==='next'?1:-1);hud();break;
+ case 'track':audio.choose(+value);hud();break;
+ case 'repeat':audio.toggleRepeat();break;
+ case 'togglePlay':audio.togglePlay();hud();break;
  case 'lang':lang=value;try{localStorage.setItem('pine.lang',lang)}catch{}hud();show('settings');break;
  case 'renameOK':if(!el('parkname').value.trim())return;s.name=el('parkname').value.trim();save();hud();close();break;
  case 'inspect':selected=sim.anchors.get(+value);show('item');break;
  case 'switch':case 'lower':case 'raise':
   sim.update();if(id==='switch')selected.open=!selected.open;else selected.price=clamp(selected.price+(id==='lower'?-1:1),1,30);
   sim.rebuild();save();update();dirty=true;show('item');break;
- case 'spin':selected.rot=(selected.rot+1)%defs[selected.id].frames.length%4;save();dirty=true;close();break;
+ case 'spin':selected.rot=(selected.rot+1)%4;save();dirty=true;close();break;
  case 'sell':close();choose('remove');edit(selected.x,selected.y);break;
  case 'blank':case 'preset':replace(initial(defs,id==='blank'));break;
  case 'checkpoint':if(read(slot))pane(tr('Replace checkpoint?','Remplacer le point de sauvegarde?'),'<p>'+tr('This replaces the previous manual save.','Cette action remplace la sauvegarde manuelle précédente.')+'</p>'+button('store',tr('Replace','Remplacer'),'','primary')+button('files',tr('Cancel','Annuler'),'','soft'));else act('store');break;
@@ -354,8 +382,6 @@ function act(action){
   const a=document.createElement('a');a.href=url;a.download='Pinewater-'+s.ticks+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);break
  }
  case 'import':el('importSave').click();break;
- case 'browseArt':el('importArt').click();break;
- case 'browseDecor':close();choose('decor');break;
  }
 }
 document.addEventListener('click',e=>{const b=e.target.closest('button[data-act]');if(b)act(b.dataset.act)});
@@ -365,13 +391,6 @@ modal.onclick=e=>{const r=modal.getBoundingClientRect();if(e.target===modal&&(e.
 el('importSave').onchange=async e=>{
  const f=e.target.files[0];e.target.value='';if(!f)return;
  try{if(f.size>1500000)throw Error();confirmLoad(validate(await f.text(),defs))}catch{close();note(tr('Invalid park file. No changes made.','Parc invalide. Aucune modification.'),true)}
-};
-el('importArt').onchange=async e=>{
- const f=e.target.files[0];e.target.value='';if(!f)return;
- try{
-  if(f.size>200000)throw Error();let data='';for(const b of new Uint8Array(await f.arrayBuffer()))data+=String.fromCharCode(b);
-  const text=btoa(data);custom(text,defs);s.custom=text;save();close();choose('decor','custom');$('.shelf').scrollLeft=0
- }catch{close();note(tr('Invalid scenery. Choose a supported images.dat file.','Décor invalide. Choisissez un fichier images.dat compatible.'),true)}
 };
 document.addEventListener('keydown',e=>{
  if(!initialized)return;
@@ -384,8 +403,8 @@ document.addEventListener('keydown',e=>{
  if(e.key.startsWith('Arrow')){e.preventDefault();let z=42/cam.k;cam.x+=z*((e.key==='ArrowRight')-(e.key==='ArrowLeft'));cam.y+=z*((e.key==='ArrowDown')-(e.key==='ArrowUp'));limit()}
 });
 async function start(){
- const [art,{instance}]=await Promise.all([loadOG(),fetch('./park.wasm').then(x=>x.arrayBuffer()).then(d=>WebAssembly.instantiate(d))]);
- E=instance.exports;defs=catalog(art);sim=simulation(E,defs);
+ const {instance}=await WebAssembly.instantiate(await (await fetch('./park.wasm')).arrayBuffer());
+ E=instance.exports;defs=catalog();sim=simulation(E,defs);
  const auto=read(key);try{load(auto?validate(auto,defs):initial(defs))}catch{load(initial(defs));saveBlocked=true;note(tr('Autosave unreadable. Manual save required.','Sauvegarde illisible. Enregistrez manuellement.'),true)}
  resize();hud();paint();initialized=true;el('loading').remove();
  addEventListener('resize',resize);addEventListener('pagehide',()=>save());
