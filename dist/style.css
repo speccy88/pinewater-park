@@ -123,3 +123,40 @@ input[type=range]{width:43%;accent-color:var(--teal);cursor:pointer}input[type=t
 #player{display:flex;justify-content:space-evenly;align-items:center;gap:5px}
 #player button{padding:0 8px;min-width:42px}
 #player .main{height:50px;width:50px;border-radius:50%;background:var(--teal);color:white}
+/* Precision placement. Arrows follow the four projected grid axes. */
+#drawer .placement{
+ display:flex;align-items:stretch;gap:10px;padding:9px;width:385px;
+ max-width:min(calc(100vw - var(--l) - var(--r)),100%);border-radius:18px;pointer-events:auto
+}
+#drawer.adjusting{width:min(385px,calc(100vw - var(--l) - var(--r)));max-width:calc(100vw - var(--l) - var(--r))}
+.placement .pad{display:grid;grid-template-columns:repeat(2,47px);grid-template-rows:repeat(2,45px);gap:5px;flex:none}
+.pad button,.placement-tools button{touch-action:manipulation;background:#eeeede;color:#214b4b;min-height:0;padding:0;box-shadow:inset 0 -2px #d3d4bc;border:1px solid #d4d6c9}
+.pad button .glyph{transform:rotate(var(--angle));width:26px;height:26px}
+.pad button:active{background:#c8e6d5;box-shadow:none;transform:translateY(1px)}
+.pad .nw{--angle:-153.435deg}.pad .ne{--angle:-26.565deg}.pad .sw{--angle:153.435deg}.pad .se{--angle:26.565deg}
+.place-body{display:flex;flex:1;flex-direction:column;gap:2px;min-width:0;justify-content:space-between}
+.place-title{font-size:16px;line-height:1.3;font-weight:950;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.place-status{display:flex;align-items:center;gap:5px;color:#096d50;font-size:14px;font-weight:850;line-height:1.2;min-height:19px}
+.place-status i{width:16px;height:16px}
+.placement.blocked .place-status{color:#a71e30}
+.placement #placeBtn{font-weight:900;min-height:44px;font-size:15px;padding:0 5px;gap:5px;white-space:nowrap}
+.placement #placeBtn:disabled{opacity:1;color:#73353a;background:#efd9d7;box-shadow:inset 0 0 0 1px #e4bdb8}
+.placement-tools{display:flex;flex-direction:column;justify-content:space-between;gap:5px}
+.placement-tools button{width:44px;height:45px}
+.placement-tools button:only-child{height:45px}
+@media(max-width:385px){
+ #drawer .placement{padding:6px;gap:7px}
+ .placement .pad{grid-template-columns:repeat(2,44px);grid-template-rows:repeat(2,44px);gap:4px}
+ .placement #placeBtn{font-size:14px;gap:3px}
+ .placement .place-status{font-size:13px}
+ .placement .place-title{font-size:15px}
+}
+@media(max-height:510px) and (min-width:621px){
+ body.placing #drawer.adjusting{left:var(--l);bottom:var(--b);transform:none;max-width:calc(100vw - var(--l) - var(--r) - 62px)}
+ body.placing #dock,body.placing #tasks{display:none}
+ body.placing #zoom{display:flex}
+ body.placing #drawer .placement{width:385px;max-width:100%;gap:9px;padding:7px}
+}
+@media(max-height:365px) and (min-width:621px){
+ body.placing #gear{flex-direction:row}
+}

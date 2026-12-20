@@ -1,9 +1,10 @@
 // Pinewater Park, 2026. SPDX-License-Identifier: GPL-3.0-only
 import {pt,tile,index,land,boat,terrain,diamond,drawThing,guest,rand} from './art.js?v=2';
-import {initial,entry,catalog,eachTile,groups,validate} from './world.js?v=2';
+import {initial,catalog,eachTile,groups,validate} from './world.js?v=2';
 
 import {simulation,DAY} from './sim.js?v=2';
-import {icon} from './icons.js?v=2';
+import {checkPlacement,shiftCell,drawPlacement,anchor} from './placement.js?v=21';
+import {icon} from './icons.js?v=21';
 import {audio,tracks} from './sound.js?v=2';
 const $=s=>document.querySelector(s), el=id=>document.getElementById(id);
 const canvas=$('#screen'),ctx=canvas.getContext('2d',{alpha:false}),modal=$('#modal'),drawer=$('#drawer');
@@ -37,7 +38,7 @@ function center(){
 }
 function resize(){
  W=innerWidth;H=innerHeight;D=min(devicePixelRatio||1,2,Math.sqrt(4400000/W/H));canvas.width=round(W*D);canvas.height=round(H*D);
- if(!initialized)center();dirty=true
+ if(!initialized)center();else if(confirmCell)requestAnimationFrame(revealPreview);dirty=true
 }
 function local(x,y){return [(x-W/2)/cam.k+cam.x,(y-H/2)/cam.k+cam.y]}
 function limit(){
@@ -54,7 +55,7 @@ function status(){
 function update(){
  const set=(id,v)=>{const o=el(id);if(o&&o.textContent!==String(v))o.textContent=v};
  set('funds',money(s.cash));set('people',number(E.count()));set('stars',E.rating()+'%');set('day',tr('Day ','Jour ')+(1+floor(s.ticks/DAY)));
- const [n,t,l]=status();set('goal',l);el('bar').style.width=clamp(n/t*100,0,100)+'%';el('tasks').title=l;
+ const [n,t,l]=status();set('goal',l);el('bar').style.width=clamp(n/t*100,0,100)+'%';el('tasks').title=l;if(confirmCell)syncPlacement();
 }
 function hud(){
  document.documentElement.lang=lang==='fr'?'fr-CA':'en-CA';document.title=s.name==='Pinewater Park'?s.name:s.name+' | Pinewater Park';
@@ -78,29 +79,85 @@ function preview(el,id){
  const lift=({coaster:44,wheel:32,carousel:34,tower:29,swing:32,ice:33,burger:33,drinks:33,path:56,bench:58,flowers:55,hedge:51,fountain:44})[id]||20;
  c.translate(80,140-(defs[id].rotates?(defs[id].family==='wood'?30:26):lift));c.scale(scale,scale);drawThing(c,id,.6,3,id===tool?turn:id==='smskull'?2:0,defs)
 }
+let savedShelf=0;
+const directions={
+ nw:['Up left','Haut gauche'],ne:['Up right','Haut droite'],
+ sw:['Down left','Bas gauche'],se:['Down right','Bas droite']
+};
+function placementPanel(){
+ const d=defs[tool];
+ const pad=Object.entries(directions).map(([dir,names])=>button('step:'+dir,icon('step',26),tr(...names)+tr(' · one tile',' · une case'),dir)).join('');
+ const rotate=d.rotates?sq('turn','rotate-cw',tr('Rotate','Pivoter'),'tool'):'';
+ return '<div class="placement panel" role="group" aria-label="'+tr('Position','Position')+'">'+
+  '<div class="pad">'+pad+'</div><div class="place-body"><div class="place-title">'+esc(d[lang])+'</div>'+
+  '<div class="place-status" role="status" aria-live="polite" aria-atomic="true"></div>'+
+  '<button id="placeBtn" data-act="place" class="primary" disabled>'+tr('Place','Placer')+' · '+money(d.cost)+'</button></div>'+
+  '<div class="placement-tools">'+sq('unpin','x',tr('Cancel preview','Annuler l’aperçu'),'tool')+rotate+'</div></div>';
+}
+function syncPlacement(){
+ if(!confirmCell||!el('placeBtn'))return;
+ const panel=drawer.querySelector('.placement'),p=check(...confirmCell),bad=Boolean(p.error),count=p.blocked.length;
+ const label=p.error==='outside'?tr('Outside park','Hors terrain'):p.error==='funds'?tr('Not enough cash','Fonds insuffisants'):p.error==='occupied'?
+  (count===1?tr('1 blocked tile','1 case bloquée'):tr(count+' blocked tiles',count+' cases bloquées')):tr('Ready to build','Terrain libre');
+ const status=panel.querySelector('.place-status');
+ if(status.textContent!==label){status.innerHTML=icon(bad?'x':'check',16)+'<span>'+label+'</span>';dirty=true}
+ panel.classList.toggle('blocked',bad);
+ el('placeBtn').disabled=bad;
+ for(const dir of Object.keys(directions)){
+  const [i,j]=shiftCell(confirmCell,dir);panel.querySelector('.'+dir).disabled=(i===confirmCell[0]&&j===confirmCell[1])
+ }
+}
+function revealPreview(){
+ if(!confirmCell)return;
+ const b=check(...confirmCell).b,[u,v]=anchor(b,defs);
+ const viewBottom=drawer.getBoundingClientRect().top-12;
+ const minY=el('top').getBoundingClientRect().bottom+12;
+ const panel=drawer.getBoundingClientRect(),wide=H<=510&&W>=621;
+ const x=(u-cam.x)*cam.k+W/2,y=(v-cam.y)*cam.k+H/2;
+ const radius=defs[tool].size*32*cam.k;
+ const minX=wide&&y+radius/2>viewBottom&&W-panel.right>radius*2+76?panel.right+10:12;
+ const maxX=wide?W-68:W-12;
+ const maxY=wide&&minX!==12?H-16:viewBottom;
+ const marginX=min(radius+5,(maxX-minX)/2);
+ const base=min(radius/2+6,(maxY-minY)*.42);
+ const height=min((bounds[tool]?.[1]||76)*cam.k+4,maxY-minY-base);
+ const cx=clamp(x,minX+marginX,maxX-marginX),cy=clamp(y,minY+height,maxY-base);
+ cam.x+=(x-cx)/cam.k;cam.y+=(y-cy)/cam.k;limit()
+}
+function pin(cell){
+ const first=!confirmCell;
+ confirmCell=shiftCell(cell,'');hover=null;
+ if(first)buildUI();else syncPlacement();
+ revealPreview();dirty=true
+}
+function nudge(dir){if(confirmCell)pin(shiftCell(confirmCell,dir))}
+function unpin(){confirmCell=hover=null;buildUI()}
+
 function buildUI(){
  canvas.classList.toggle('build',!!mode);document.body.classList.toggle('building',!!mode);
  for(const b of document.querySelectorAll('#dock button')){let on=b.dataset.act==='mode:'+mode;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)}
  const close=sq('clear','x',tr('Done','Terminer'),'tool'),back=sq('undo','undo-2',tr('Undo','Annuler la modification'),'tool');
- const prev=drawer.querySelector('.shelf')?.scrollLeft||0;
+ if(drawer.querySelector('.shelf'))savedShelf=drawer.querySelector('.shelf').scrollLeft;
+ drawer.classList.toggle('adjusting',!!confirmCell);document.body.classList.toggle('placing',!!confirmCell);
  let html='';
- if(mode){
-  const d=defs[tool],line=mode==='remove'?tr('Tap an object to remove it.','Touchez un objet à retirer.'):mode==='path'?tr('Tap a tile to pave it.','Touchez une case pour la paver.')+' '+money(12):'';
-  let action=confirmCell?button('place',icon('check',18)+tr('Place','Placer'),'','primary'):'';
+ if(confirmCell)html=placementPanel();
+ else if(mode){
+  const d=defs[tool],line=mode==='remove'?tr('Tap an object to remove it.','Touchez un objet à retirer.'):mode==='path'?tr('Tap to preview a path','Touchez le sol pour prévisualiser l’allée')+' · '+money(d.cost):'';
   if(line)html='<div class="panel prompt"><span>'+line+'</span>'+back+close+'</div>';
   else{
    let list=Object.values(defs).filter(a=>a.group===mode);
-   const hint=tr('Tap a tile to place','Touchez une case pour placer')+' · '+d.size+' × '+d.size;
+   const hint=tr('Tap a tile to preview','Touchez une case pour voir l’aperçu')+' · '+d.size+' × '+d.size;
    html='<div class="hint">'+hint+'</div><div class="panel sub"><div class="shelf">'+list.map(a=>button('pick:'+a.id,'<canvas data-pic="'+a.id+'"></canvas>'+a[lang]+'<span>'+money(a.cost)+'</span>','',tool===a.id?'on':'')).join('')+'</div><div class="tools">'+back+close+'</div></div>';
-   if(action||d.rotates)html='<div class="panel prompt" style="width:max-content;margin:0 auto 6px;padding:3px 6px">'+(d.rotates?sq('turn','rotate-cw',tr('Rotate','Pivoter')):'')+action+'</div>'+html;
   }
  }
  drawer.innerHTML=html;drawer.querySelectorAll('[data-pic]').forEach(e=>preview(e,e.dataset.pic));
- if(drawer.querySelector('.shelf'))drawer.querySelector('.shelf').scrollLeft=prev;
+ if(drawer.querySelector('.shelf'))drawer.querySelector('.shelf').scrollLeft=savedShelf;
+ if(confirmCell)syncPlacement();
  const u=$('[data-act=undo]');if(u)u.disabled=!undo.length;
  dirty=true;
 }
 function choose(g,id){
+ if(!id)savedShelf=0;
  if(!!mode!==!!g)ground=null;mode=g;tool=id||Object.values(defs).find(a=>a.group===g)?.id||'';turn=tool==='smskull'?2:0;confirmCell=hover=null;buildUI();
  if(drawer.querySelector('.shelf')&&!id)drawer.querySelector('.shelf').scrollLeft=0;
 }
@@ -109,17 +166,14 @@ function check(x,y){
   const b=land(x,y)?sim.cells.get(index(x,y)):null;
   return {b,fee:b&&!b.wild?-floor(defs[b.id].cost*.5):0,error:!b||b.id==='gate'?tr('Select a removable item.','Choisissez un objet à retirer.'):''}
  }
- const d=defs[tool],offset=floor((d.size-1)/2);
- const b=entry(tool,x-offset,y-offset,defs,turn);let error='';const wild=new Set();
- eachTile(b,defs,(i,j)=>{
-  if(!land(i,j)){error=tr('Choose land inside the park.','Choisissez un terrain dans le parc.');return}
-  let o=sim.cells.get(index(i,j));if(o?.wild)wild.add(o);else if(o)error=tr('That space is occupied.','Cet espace est occupé.')
- });
- if(d.cost>s.cash)error=tr('Insufficient funds.','Fonds insuffisants.');
- return {b,fee:d.cost,wild,error}
+ return checkPlacement(sim,defs,tool,x,y,turn)
 }
 function edit(x,y){
- const {b,fee,wild,error}=check(x,y);if(error){note(error,true);return}
+ const {b,fee,wild,error}=check(x,y);
+ if(error){
+  if(mode==='remove')note(error,true);else pin([x,y]);
+  return
+ }
  sim.update();
  const remove=mode==='remove',removed=remove?[b]:[...wild];
  undo.push({removed,added:remove?null:b,fee});if(undo.length>40)undo.shift();
@@ -129,6 +183,7 @@ function edit(x,y){
  else if(remove&&fee<0)note('+'+money(-fee));
 }
 function undoBuild(){
+ if(confirmCell){unpin();return}
  if(!undo.length)return;
  const u=undo.pop();sim.update();s.objects=s.objects.filter(o=>o!==u.added);s.objects.push(...u.removed);s.cash+=u.fee;
  sim.rebuild();ground=null;confirmCell=hover=null;buildUI();update();save();audio.effect('remove')
@@ -163,7 +218,7 @@ function paint(){
  }
  list.sort((a,b)=>a.z-b.z);
  const h=confirmCell||hover,ghost=mode&&h?check(...h):null;
- if(ghost?.b)eachTile(ghost.b,defs,(i,j)=>diamond(c,...pt(i,j),ghost.error||mode==='remove'?'#ff644d95':'#84ffdd90',1,'white',1.5));
+ if(ghost?.b&&mode==='remove')eachTile(ghost.b,defs,(i,j)=>diamond(c,...pt(i,j),'#ff644d95',1,'white',1.5));
  for(const o of list){
   c.save();c.translate(o.x,o.y);
   if(o.b){
@@ -182,9 +237,7 @@ function paint(){
   }else guest(c,o.v,t,o.dx,o.dy);
   c.restore()
  }
- if(ghost&&mode!=='remove'){
-  const b=ghost.b,o=(defs[b.id].size-1)/2;c.save();c.globalAlpha=ghost.error?.35:.75;c.translate(...pt(b.x+o,b.y+o));drawThing(c,b.id,t,index(b.x,b.y),turn,defs);c.restore()
- }
+ if(ghost&&mode!=='remove')drawPlacement(c,ghost,defs,t,k,cam.k);
 }
 function loop(now){
  const dt=min(.24,(now-prev)/1000);prev=now;
@@ -205,9 +258,9 @@ const pointers=new Map();let pinched=false,drag=false;
 function tap(x,y,touch){
  let [a,b]=local(x,y),[i,j]=tile(a,b);
  if(mode){
-  if(mode==='remove'||mode==='path'||!touch||confirmCell?.[0]===i&&confirmCell?.[1]===j){edit(i,j);return}
-  const {error}=check(i,j);if(error){note(error,true);confirmCell=null;hover=null;buildUI();return}
-  confirmCell=[i,j];buildUI();return
+  if(mode==='remove')edit(i,j);
+  else pin([i,j]);
+  return
  }
  let target=land(i,j)?sim.cells.get(index(i,j)):null;
  if(!target||!defs[target.id].price){
@@ -325,17 +378,17 @@ function show(id){
  if(id==='new')pane(newPark,'<p>'+tr('This replaces your current park. Save a checkpoint or export it first to keep a copy.','Cette action remplacera votre parc actuel. Créez un point de sauvegarde ou exportez le parc pour en garder une copie.')+'</p>'+button('blank',tr('Empty park · $24,000','Terrain libre · 24 000 $'),'','primary')+button('preset',tr('Starter park · $12,500','Parc de départ · 12 500 $'),'','soft')+row('files','save',title));
  if(id==='help')pane(help,
   '<h3>'+tr('Navigation','Navigation')+'</h3><p>'+tr('Drag to pan. Pinch, scroll or use + and − to zoom. Tap a ride or shop to change its price, check visits or close it.','Glissez pour déplacer la carte. Pincez, utilisez la molette ou les boutons + et − pour zoomer. Touchez un manège ou un kiosque pour voir les visites, modifier le prix ou le fermer.')+'</p>'+
-  '<h3>'+tr('Construction','Construction')+'</h3><p>'+tr('Pick a category, then an object. Click a free tile or tap to preview and confirm. Paths and removal work with one tap. Wild trees clear automatically. Use Undo to reverse construction.','Choisissez une catégorie et un objet. Cliquez sur une case libre ou touchez-la pour prévisualiser et confirmer. Pour les allées et le retrait, un toucher suffit. Les arbres sauvages disparaissent automatiquement. La commande Annuler rétablit le terrain.')+'</p>'+
+  '<h3>'+tr('Construction','Construction')+'</h3><p>'+tr('Choose an item and tap the map. Use the four arrows to move the preview one tile at a time. Red crosses show blocked tiles. Tap Place to pay and build, or × to cancel. Wild trees clear automatically. Removal takes one tap.','Choisissez un objet et touchez le terrain. Les flèches déplacent l’aperçu d’une case. Les cases rouges marquées d’une croix sont bloquées. Touchez Placer pour payer et construire ou × pour annuler. Les arbres sauvages disparaissent à la construction. Le retrait se fait en un toucher.')+'</p>'+
   '<p>'+tr('Link each ride or shop to the main gate with a path touching any side. A red exclamation mark means there is no access. High prices reduce demand.','Reliez un côté de chaque manège ou kiosque à l’entrée par une allée. Un point d’exclamation rouge indique un accès manquant. Un prix élevé réduit la demande.')+'</p>'+
   '<h3>'+tr('Play offline','Jouer hors ligne')+'</h3><p>'+tr('Open in Safari and choose Share, then Add to Home Screen. Launch once online from the icon. Export before switching between browser and installed app.','Dans Safari, choisissez Partager, puis Sur l’écran d’accueil. Lancez le jeu une première fois en ligne depuis l’icône. Exportez votre parc avant de passer du navigateur à l’app installée.')+'</p><small id="offline">'+tr('Checking offline files…','Vérification des fichiers hors ligne…')+'</small>'+row('files','save',title));
  if(id==='help')cachesReady();
  if(id==='about')pane(credits,
-  '<h3>Pinewater Park · 2.0</h3><small>'+tr('Original artwork and C++ simulation. Distributed under GPLv3, without warranty.','Illustrations et simulation C++ originales. Distribution sous GPLv3, sans garantie.')+'</small>'+
+  '<h3>Pinewater Park · 2.1</h3><small>'+tr('Original artwork and C++ simulation. Distributed under GPLv3, without warranty.','Illustrations et simulation C++ originales. Distribution sous GPLv3, sans garantie.')+'</small>'+
   '<div class="about"><a href="source/pinewater.zip" download>'+tr('Game source and build scripts','Code source et scripts de compilation')+'</a><br><a href="LICENSE.txt" target="_blank">GNU GPL v3</a> · <a href="source/README.txt" target="_blank">'+tr('Build notes','Compilation')+'</a></div>'+rule+
   '<h3>'+tr('Music and sound','Musique et son')+'</h3><p>'+tracks.map(a=>a[1]+' · '+a[2]).join('<br>')+'<br>Interface Sounds · Kenney</p><a href="audio/credits.txt" target="_blank">'+tr('Audio credits and CC0 sources','Crédits et sources audio CC0')+'</a>'+rule+'<div><a href="source/nunito-OFL.txt" target="_blank">Nunito Sans</a></div>');
 }
 async function cachesReady(){
- let ok=false;try{let r=await navigator.serviceWorker.getRegistration();ok=!!r?.active&&!!(await caches.match('./park.wasm'))&&!!(await caches.match('./index.html'))&&!!(await caches.match('./wood.js'))&&!!(await caches.match('./audio/horns.mp3'))}catch{}
+ let ok=false;try{let r=await navigator.serviceWorker.getRegistration();ok=!!r?.active&&!!(await caches.match('./park.wasm'))&&!!(await caches.match('./index.html'))&&!!(await caches.match('./placement.js'))&&!!(await caches.match('./wood.js'))&&!!(await caches.match('./audio/horns.mp3'))}catch{}
  if(el('offline'))el('offline').textContent=ok?tr('Game files are cached on this device.','Les fichiers du jeu sont en cache sur cet appareil.'):tr('Offline files are not ready. Keep this device online.','Les fichiers hors ligne ne sont pas prêts. Gardez cet appareil connecté.')
 }
 function replace(v){load(v);center();close();hud();save(key,true)}
@@ -354,7 +407,9 @@ function act(action){
  case 'pick':choose(mode,value);break;
  case 'clear':choose('');break;
  case 'undo':undoBuild();break;
- case 'turn':turn=(turn+1)%4;buildUI();break;
+ case 'step':nudge(value);break;
+ case 'unpin':unpin();break;
+ case 'turn':turn=(turn+1)%4;dirty=true;break;
  case 'place':if(confirmCell)edit(...confirmCell);break;
  case 'center':center();break;
  case 'in':zoom(1.25);break;
@@ -396,7 +451,12 @@ document.addEventListener('keydown',e=>{
  if(!initialized)return;
  if(modal.open){if(e.key==='Enter'&&e.target.id==='parkname')act('renameOK');return}
  if(e.target.tagName==='BUTTON'&&e.key==='Enter')return;
- if(e.key==='Escape')choose('');
+ if(e.key==='Escape'){confirmCell?unpin():choose('');return}
+ if(confirmCell){
+  const dir={ArrowUp:'ne',ArrowLeft:'nw',ArrowDown:'sw',ArrowRight:'se'}[e.key];
+  if(dir){e.preventDefault();nudge(dir);return}
+  if(e.key==='Enter'){e.preventDefault();edit(...confirmCell);return}
+ }
  if(e.key===' '){e.preventDefault();chooseSpeed(speed?0:1)}
  if(e.key==='+'||e.key==='=')zoom(1.25);if(e.key==='-')zoom(.8);
  if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();undoBuild()}

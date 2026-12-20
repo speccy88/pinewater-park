@@ -10,6 +10,7 @@ function paint(name){
  const box=(x,y,w,h,r=1,solid=false)=>{c.beginPath();c.roundRect(x,y,w,h,r);if(solid)c.fill();else c.stroke()};
  const flip=()=>{c.translate(24,0);c.scale(-1,1)};
  switch(name){
+  case 'step':l(3,12,21,12);l(12,4,21,12,12,20);break;
   case 'chevron-down':l(6,9,12,15,18,9);break;
   case 'chevron-right':l(9,5,15.5,12,9,19);break;
   case 'check':l(3,12,9,18,21,5);break;

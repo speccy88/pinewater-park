@@ -1,4 +1,4 @@
-Pinewater Park 2.0 — December 20, 2026
+Pinewater Park 2.1 — December 20, 2026
 Copyright (C) 2026 Pinewater Park contributors.
 This original simulation and the new art are released under GNU GPL version 3.
 No warranty. See LICENSE.txt. The game uses no OpenRCT2 engine code or RCT2 data.
@@ -8,6 +8,7 @@ browser JS and CSS, art routines, test, build scripts, media and notices.
 From the unpacked directory with Zig 0.13.0 and Node.js 24 on PATH, run
   sh source/build.sh
   node source/test.mjs
+  node source/test-placement.mjs
   node source/sound-test.mjs
   node source/make-worker.mjs
   python3 -m http.server 8080
