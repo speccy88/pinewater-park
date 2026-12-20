@@ -1,0 +1,35 @@
+Pinewater Park
+Music and sound effects / Musique et effets sonores
+
+All recordings below are offered by their creators under CC0 1.0 Universal.
+Les créateurs des enregistrements suivants les ont placés sous licence CC0 1.0 universelle.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Music / Musique
+
+Day in the Park (2024) — SterlingRay
+https://opengameart.org/content/day-in-the-park
+https://opengameart.org/sites/default/files/day_in_the_park.mp3
+park.mp3 · MP3, 128 kb/s
+
+Loop Town (2020) — Fupi
+https://opengameart.org/content/loop-town
+https://opengameart.org/sites/default/files/loopcity.wav
+midway.mp3 · WAV → MP3, 128 kb/s, −5 dB
+
+Sound effects / Effets sonores
+
+Interface Sounds 1.0 (2020) — Kenney
+https://kenney.nl/assets/interface-sounds
+https://github.com/Calinou/kenney-interface-sounds/tree/4596a49eaf5a533948d49a47467f606bcdea70ff/addons/kenney_interface_sounds
+https://github.com/Calinou/kenney-interface-sounds/blob/4596a49eaf5a533948d49a47467f606bcdea70ff/addons/kenney_interface_sounds/LICENSE.txt
+
+WAV → MP3, 96 kb/s, mono
+select_002.wav         → click.mp3   −2 dB
+drop_002.wav           → build.mp3   −1 dB
+confirmation_001.wav   → cash.mp3    −6 dB
+error_004.wav          → error.mp3   −5 dB
+minimize_008.wav       → remove.mp3  −6 dB
+
+These audio files retain the CC0 dedication independently of the game's software license.
+Les fichiers audio conservent leur statut CC0 indépendamment de la licence du logiciel.
