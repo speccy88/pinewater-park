@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {land,index,rand} from './art.js?v=2';
+import {normalize,plan,scenarios} from './strategy.js?v=3';
+import {expand} from './expansion.js?v=3';
+import {land,index,rand} from './art.js?v=3';
 
 export const groups={rides:['Rides','Manèges'],shops:['Shops','Kiosques'],path:['Paths','Allées'],nature:['Nature','Nature'],decor:['Scenery','Décors'],remove:['Remove','Retirer']};
 export function catalog(){
@@ -41,10 +43,11 @@ export function catalog(){
   ['wallrk32','Stone wall','Mur de pierre','stone']
  ];
  for(const [id,en,fr,family] of scenery){item(id,'decor',en,fr,45);d[id].family=family;d[id].rotates=true}
+ expand(d,item);
  return d;
 }
 export function entry(id,x,y,defs,rot=0,wild=false){
- const d=defs[id];return {id,x,y,rot,wild,...(d.price?{price:d.price,riders:0,revenue:0,open:true}:{})};
+ const d=defs[id];return {id,x,y,rot,wild,...(d.price?{price:d.price,riders:0,revenue:0,open:true,wear:0,level:0,refused:0}:{})};
 }
 export function eachTile(b,defs,cb){
  const n=defs[b.id].size;for(let i=b.x;i<b.x+n;i++)for(let j=b.y;j<b.y+n;j++)cb(i,j);
@@ -84,7 +87,7 @@ export function initial(defs,blank=false){
 export function validate(raw,defs){
  const v=typeof raw==='string'?JSON.parse(raw):raw;
  const num=(n,min=0,max=1e10)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
- if(!v||v.format!=='pinewater-1'||!Array.isArray(v.objects)||v.objects.length>1024||typeof v.name!=='string'||!v.name.trim()||v.name.length>34||!num(v.cash,-1e10)||!num(v.ticks)||!num(v.visitors,0,280)||!num(v.goals,0,4)||!num(v.admitted)||!num(v.profit,-1e10)||!num(v.last,-1e10)||!num(v.seed,-2147483648,2147483647))throw Error();
+ if(!v||v.format!=='pinewater-1'||!Array.isArray(v.objects)||v.objects.length>1024||typeof v.name!=='string'||!v.name.trim()||v.name.length>34||!num(v.cash,-1e10)||!num(v.ticks)||!num(v.visitors,0,480)||!num(v.goals,0,4)||!num(v.admitted)||!num(v.profit,-1e10)||!num(v.last,-1e10)||!num(v.seed,-2147483648,2147483647))throw Error();
  // Legacy artwork is discarded without decoding. Preserve occupied cells and rotations.
  delete v.custom;
  for(const b of v.objects)if(b?.id==='custom')b.id='tbr1';
@@ -104,5 +107,39 @@ export function validate(raw,defs){
    if(!num(p,0,1023)||!num(q,0,1023)||!num(f,0,1023)||!num(t,-1,1023)||!num(r,0,6)||!num(s,0,2)||!num(h,0,200)||!num(w,0,4095))throw Error()
   }
  }
- return v;
+ return normalize(v,defs);
+}
+
+// Each scenario has a playable layout and different starting constraints.
+export function scenario(defs,id,lang='en'){
+ const s=initial(defs,id!==2);
+ s.name=scenarios[id][lang==='fr'?1:0];s.cash=scenarios[id][3];
+ if(id===2){
+  for(const b of s.objects)if(defs[b.id].group==='rides')b.wear=b.id==='coaster'?100:66;
+ }else{
+  const occupied=new Set();
+  for(const b of s.objects)if(!b.wild)eachTile(b,defs,(x,y)=>occupied.add(index(x,y)));
+  function add(type,x,y){
+   const b=entry(type,x,y,defs),tiles=new Set();
+   eachTile(b,defs,(i,j)=>{
+    if(!land(i,j)||occupied.has(index(i,j)))throw Error('overlap '+type+' '+i+' '+j);
+    occupied.add(index(i,j));tiles.add(index(i,j))
+   });
+   s.objects=s.objects.filter(a=>!a.wild||!tiles.has(index(a.x,a.y)));s.objects.push(b)
+  }
+  if(id===1){
+   for(let x=10;x<=20;x++)if(x!==15)add('path',x,17);
+   add('cups',11,14);add('popcorn',17,15);add('picnic',14,18);add('blossom',10,18);add('blossom',12,18);
+   add('sign',16,18);add('flag',20,16);add('roses',20,18);add('topiary',16,22)
+  }else{
+   for(let y=9;y<16;y++)add('path',15,y);
+   for(let x=8;x<=23;x++)if(x!==15)add('path',x,15);
+   for(let x=9;x<=21;x++)if(x!==15)add('path',x,10);
+   add('ship',10,11);add('balloons',12,16);add('wheel',16,11);add('lighthouse',19,13);
+   add('palm',17,16);add('palm',20,16);add('anchor',14,15-1);add('parasol',16,16);add('sign',14,16);
+   add('fries',16,17);add('picnic',18,16)
+  }
+ }
+ s.plan=plan(s,id);
+ return validate(s,defs)
 }

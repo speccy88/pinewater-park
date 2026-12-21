@@ -1,6 +1,6 @@
 // Pinewater Park • SPDX-License-Identifier: GPL-3.0-only
-import {land,index,pt,diamond,drawThing} from './art.js?v=2';
-import {entry,eachTile} from './world.js?v=2';
+import {land,index,pt,diamond,drawThing} from './art.js?v=3';
+import {entry,eachTile} from './world.js?v=3';
 
 const steps={nw:[-1,0],ne:[0,-1],sw:[0,1],se:[1,0]};
 const clamp=n=>Math.max(0,Math.min(31,n));
@@ -34,7 +34,8 @@ export function anchor(b,defs){
 let layer;
 function ghostImage(c,b,defs,t,k,invalid){
  const [x,y]=anchor(b,defs);
- const [w,top,bottom]=b.id==='coaster'?[402,224,110]:defs[b.id].group==='rides'?[208,214,60]:[144,122,48];
+ const box=defs[b.id].box;
+ const [w,top,bottom]=box?[box[0]*2+16,box[1]+8,box[2]+8]:b.id==='coaster'?[402,224,110]:defs[b.id].group==='rides'?[208,214,60]:[144,122,48];
  const res=Math.max(1,Math.min(3,Math.ceil(k)));
  if(!layer)layer=document.createElement('canvas');
  if(layer.width!==w*res||layer.height!==(top+bottom)*res){
@@ -59,7 +60,10 @@ export function drawPlacement(c,p,defs,t,k,zoom){
  for(const ij of bad)diamond(c,...pt(...ij),'#ee293acc',1,'#fff3e9',1.1*stroke);
  diamond(c,u,v,'transparent',size,'#163d45b8',5.2*stroke);
  diamond(c,u,v,'transparent',size,'#ffffff',3.8*stroke);
- ghostImage(c,b,defs,t,k,invalid);
+ if(p.parts){
+  for(const b of p.parts){const [x,y]=pt(b.x,b.y);diamond(c,x,y,invalid?'#e3c0a789':'#fee0a0bb',.86,'#22685b',stroke)}
+  for(const ij of p.existing)diamond(c,...pt(...ij),'#72e5dba8',1,'#fff',stroke)
+ }else ghostImage(c,b,defs,t,k,invalid);
  diamond(c,u,v,'transparent',size,invalid?'#d92434':'#007c5a',2.1*stroke);
  for(const ij of bad){
   const [x,y]=pt(...ij);
@@ -72,4 +76,66 @@ export function drawPlacement(c,p,defs,t,k,zoom){
   }
  }
  c.restore()
+}
+
+// Preview a route between two tiles, with either bend. Existing paths are free.
+export function pathPlan(sim,defs,start,end,turn=0,route=null){
+ let [i,j]=start;
+ const v=[...start],ps=[[i,j]],free=[],blocked=[],wild=new Set(),parts=[],existing=[];
+ for(const axis of (turn%2?[1,0]:[0,1])){
+  while(v[axis]!==end[axis]){
+   v[axis]+=Math.sign(end[axis]-v[axis]);ps.push([...v])
+  }
+ }
+ let outside=false;
+ for(const p of route||ps){
+  if(land(...p)&&sim.cells.get(index(...p))?.id==='path'){existing.push(p);continue}
+  const q=checkPlacement(sim,defs,'path',...p);
+  if(q.blocked.length){blocked.push(p);outside||=q.error==='outside';continue}
+  for(const b of q.wild)wild.add(b);
+  parts.push(q.b);free.push(p)
+ }
+ const fee=defs.path.cost*parts.length;
+ const error=outside?'outside':blocked.length?'occupied':!parts.length?'start':fee>sim.state.cash?'funds':'';
+ return {fee,b:entry('path',...end,defs),parts,free,existing,wild,blocked,error};
+}
+
+// Search from the perimeter, reusing isolated paving before buying new tiles.
+// A single extra tile always costs more than any shorter route on this map.
+export function routeToGate(sim,defs,b){
+ const size=defs[b.id].size,from=new Map(),dist=new Map(),front=[];
+ const key=(x,y)=>x+32*y;
+ function offer(x,y,parent){
+  if(!land(x,y))return;
+  const k=key(x,y),item=sim.cells.get(k);
+  if(item&&!item.wild&&item.id!=='path'&&item.id!=='gate')return;
+  const paved=item?.id==='path'||item?.id==='gate';
+  const d=(parent===-1?0:dist.get(parent))+(paved?1:1025);
+  if(d>=(dist.get(k)??Infinity))return;
+  dist.set(k,d);from.set(k,parent);front.push([d,k])
+ }
+ for(let i=0;i<size;i++){
+  offer(b.x-1,b.y+i,-1);offer(b.x+size,b.y+i,-1);
+  offer(b.x+i,b.y-1,-1);offer(b.x+i,b.y+size,-1)
+ }
+ while(front.length){
+  front.sort((a,b)=>b[0]-a[0]);
+  const [d,k]=front.pop();
+  if(d!==dist.get(k))continue;
+  if(sim.engine.accessible(k)){
+   const route=[];
+   for(let n=from.get(k);n!==-1;n=from.get(n))route.push([n%32,n>>5]);
+   return route
+  }
+  const x=k%32,y=k>>5;
+  offer(x-1,y,k);offer(x+1,y,k);offer(x,y-1,k);offer(x,y+1,k)
+ }
+ return []
+}
+export function hasAccess(sim,b,defs){
+ const n=defs[b.id].size;
+ for(let i=0;i<n;i++){
+  if([[b.x+i,b.y-1],[b.x+i,b.y+n],[b.x-1,b.y+i],[b.x+n,b.y+i]].some(p=>land(...p)&&sim.engine.accessible(index(...p))))return true
+ }
+ return false
 }

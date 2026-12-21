@@ -26,5 +26,5 @@ const oldPark=initial(defs);oldPark.custom='unused';const plant=oldPark.objects.
 plant.id='custom';plant.rot=3;plant.wild=false;
 const restored=validate(JSON.stringify(oldPark),defs);
 assert(!('custom' in restored));assert(restored.objects.some(b=>b.x===plant.x&&b.y===plant.y&&b.rot===3&&b.id==='tbr1'));
-assert.equal(Object.values(defs).filter(v=>v.rotates).length,19);
+assert.equal(Object.values(defs).filter(v=>v.rotates&&!v.art).length,19);
 console.log('Scenery migration passed');

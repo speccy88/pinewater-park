@@ -2,7 +2,7 @@
 // Run from dist with: node source/test-placement.mjs
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {checkPlacement,shiftCell} from '../placement.js';
+import {checkPlacement,shiftCell,pathPlan,routeToGate,hasAccess} from '../placement.js';
 import {initial,catalog} from '../world.js';
 import {simulation} from '../sim.js';
 
@@ -72,3 +72,28 @@ for(const [dir,expected,edge] of [
  assert.deepEqual(shiftCell([...edge],dir),edge,dir+' boundary');
 }
 console.log('Placement, entrance protection, preview side effects, and directional controls passed.');
+sim.load(initial(defs,true));
+const snap=sim.snapshot();
+const route=pathPlan(sim,defs,[15,17],[12,15],0);
+assert.equal(route.fee,5*defs.path.cost);
+assert.equal(route.existing.length,1);
+assert.deepEqual(route.parts.map(b=>[b.x,b.y]),[[14,17],[13,17],[12,17],[12,16],[12,15]]);
+assert.equal(pathPlan(sim,defs,[15,17],[12,15],1).parts.length,4);
+assert.equal(pathPlan(sim,defs,[15,18],[15,19]).error,'start');
+assert.equal(pathPlan(sim,defs,[15,17],[15,23]).error,'occupied');
+assert.equal(pathPlan(sim,defs,[15,17],[0,0]).error,'outside');
+assert.deepEqual(sim.snapshot(),snap);
+console.log('Multi-tile paths and bends passed');
+const isolated=preview('wheel',11,16).b;
+assert.equal(hasAccess(sim,isolated,defs),false);
+assert(hasAccess(sim,preview('wheel',13,19).b,defs));
+sim.update();sim.state.objects.push(isolated);sim.rebuild();
+const link=routeToGate(sim,defs,isolated);
+assert.equal(link.length,2);
+const plan=pathPlan(sim,defs,link[0],link.at(-1),0,link);
+assert.equal(plan.error,'');
+assert.equal(plan.fee,24);
+sim.update();sim.state.objects.push(...plan.parts);sim.rebuild();
+assert(isolated.linked);
+assert(hasAccess(sim,isolated,defs));
+console.log('Automatic access route passed');

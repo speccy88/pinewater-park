@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {drawRide} from './rides.js?v=2';
-import {drawWood} from './wood.js?v=2';
-import {drawStone} from './stone.js?v=2';
-import {drawSpooky} from './spooky.js?v=2';
-export {guest} from './guest.js?v=2';
-import {drawCoaster} from './coaster.js?v=2';
-import {drawKiosk} from './kiosk.js?v=2';
+import {drawFlat} from './flat-rides.js?v=3';
+import {drawTrack} from './track-rides.js?v=3';
+import {drawThrill} from './thrill-rides.js?v=3';
+import {drawMarket} from './markets.js?v=3';
+import {drawGarden} from './gardens.js?v=3';
+const artworks={flat:drawFlat,track:drawTrack,thrill:drawThrill,market:drawMarket,garden:drawGarden};
+import {drawRide} from './rides.js?v=3';
+import {drawWood} from './wood.js?v=3';
+import {drawStone} from './stone.js?v=3';
+import {drawSpooky} from './spooky.js?v=3';
+export {guest} from './guest.js?v=3';
+import {drawCoaster} from './coaster.js?v=3';
+import {drawKiosk} from './kiosk.js?v=3';
 const {sin,cos,PI,floor,round,abs}=Math;
 export const pt=(i,j)=>[(i-j)*32,(i+j-31)*16];
 export const tile=(x,y)=>[Math.round(x/64+y/32+15.5),Math.round(-x/64+y/32+15.5)];
@@ -140,6 +146,7 @@ function fountain(c,t){
 const sprites=new Map();
 export function drawThing(c,id,t,n,rot,defs){
  const def=defs[id];
+ if(def.art){c.save();artworks[def.art](c,id,t,n,rot);c.restore();return}
  if(def.family==='wood'){drawWood(c,id,t,rot);return}
  if(def.family==='stone'){c.save();if(id==='tmm1')c.scale(.78,.78);drawStone(c,id,t,rot);c.restore();return}
  if(def.family==='spooky'){drawSpooky(c,id,t,id==='smskull'?rot^2:rot);return}

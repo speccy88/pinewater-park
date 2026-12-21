@@ -10,6 +10,12 @@ function paint(name){
  const box=(x,y,w,h,r=1,solid=false)=>{c.beginPath();c.roundRect(x,y,w,h,r);if(solid)c.fill();else c.stroke()};
  const flip=()=>{c.translate(24,0);c.scale(-1,1)};
  switch(name){
+  case 'grid':for(const x of [3,13.5])for(const y of [3,13.5])box(x,y,7.5,7.5,1.7);break;
+  case 'sun':arc(12,12,5);c.translate(12,12);for(let j=0;j<8;j++){l(0,-8,0,-11);c.rotate(Math.PI/4)}break;
+  case 'rain':case 'cloud':l(6,15,4,15,2,13,2,10,5,8,7,8,8,5,11,3,14,3,17,5,18,8,20,8,22,10,22,13,20,15,6,15);if(name==='rain'){l(8,18,7,21);l(13,18,12,21);l(18,18,17,21)}break;
+  case 'hot':l(9,14,9,5,10,3,14,3,15,5,15,14);arc(12,17,4.6,-.8,Math.PI+.8);dot(12,17,2.4);l(12,11,12,16);break;
+  case 'wrench':l(14,10,14,5,17,2,17,7,22,7,19,11,15,12,6,21,3,21,2,18,12,9);break;
+  case 'flask':l(8,3,16,3);l(10,3,10,9,3,20,4,21,20,21,21,20,14,9,14,3);l(7,15,17,15);break;
   case 'step':l(3,12,21,12);l(12,4,21,12,12,20);break;
   case 'chevron-down':l(6,9,12,15,18,9);break;
   case 'chevron-right':l(9,5,15.5,12,9,19);break;
