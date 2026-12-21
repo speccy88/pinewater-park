@@ -1,17 +1,21 @@
 // Pinewater Park, 2026. SPDX-License-Identifier: GPL-3.0-only
-import {pt,tile,index,land,boat,terrain,diamond,drawThing,guest,rand} from './art.js?v=4';
-import {drawPaving} from './paving.js?v=4';
-import {surfaceCost,surfaces} from './paths.js?v=4';
-import {seedTrack,types,pieces,dirs,context,joinTrack,layout,rideStats,details,nextPart,built,checkDesign,stationPrice,maxRise} from './rails.js?v=4';
-import {enqueueTrack,paintRailItem,drawEditing,hitRail,project,railPreview,railColors} from './rail-view.js?v=4';
-import {projects,segments} from './expansion.js?v=4';
-import {day,scenarios,weather,weatherNames,roster,budgets,repairCost,upgradeCost,capacity,stopped,upkeep,eligible,ready,weekly,operating,census,effects,scenarioGoals,chapterNames,challenges,chapter} from './strategy.js?v=4';
-import {initial,catalog,eachTile,groups,validate,scenario} from './world.js?v=4';
+import {pt,tile,index,land,boat,terrain,diamond,drawThing,guest,rand} from './art.js?v=5';
+import {drawPaving} from './paving.js?v=5';
+import {surfaceCost,surfaces} from './paths.js?v=5';
+import {seedTrack,types,pieces,dirs,context,joinTrack,layout,rideStats,details,nextPart,built,checkDesign,stationPrice,maxRise} from './rails.js?v=5';
+import {enqueueTrack,paintRailItem,drawEditing,hitRail,project,railPreview,railColors} from './rail-view.js?v=5';
+import {projects,segments} from './expansion.js?v=5';
+import {day,scenarios,weather,weatherNames,roster,budgets,repairCost,upgradeCost,capacity,stopped,upkeep,eligible,ready,weekly,operating,census,effects,scenarioGoals,chapterNames,challenges,chapter} from './strategy.js?v=5';
+import {postcard} from './postcard.js?v=5';
+import {missionMap} from './missions.js?v=5';
+import {islands,landAt} from './islands.js?v=5';
+import {map,side,onMap} from './grid.js?v=5';
+import {newPark,initial,catalog,eachTile,groups,validate,scenario} from './world.js?v=5';
 
-import {simulation,DAY} from './sim.js?v=4';
-import {hasAccess,routeToGate,pathPlan,checkPlacement,shiftCell,drawPlacement,anchor} from './placement.js?v=4';
-import {icon} from './icons.js?v=4';
-import {audio,tracks} from './sound.js?v=4';
+import {simulation,DAY} from './sim.js?v=5';
+import {hasAccess,routeToGate,pathPlan,checkPlacement,shiftCell,drawPlacement,anchor} from './placement.js?v=5';
+import {icon} from './icons.js?v=5';
+import {audio,tracks} from './sound.js?v=5';
 const $=s=>document.querySelector(s), el=id=>document.getElementById(id);
 const canvas=$('#screen'),ctx=canvas.getContext('2d',{alpha:false}),modal=$('#modal'),drawer=$('#drawer');
 const {min,max,abs,round,floor,hypot}=Math;
@@ -25,7 +29,7 @@ const button=(id,html,title='',cls='',disabled=false)=>'<button data-act="'+id+'
 const sq=(id,i,label,cls='sq')=>button(id,icon(i),label,cls);
 const row=(id,i,title)=>button(id,icon(i)+title+icon('chevron-right',17),'','rowbtn');
 const split='<div class="split"></div>',rule='<div class="rule"></div>';
-let sim,E,s,defs,ground,delay=0,age=0,prev=0,speed=1,mode='',tool='',turn=0,hover=null,confirmCell=null,hit=[],selected=null,undo=[],tim,initialized=false,saveBlocked=false;
+let sim,E,s,defs,ground,terrainBuffer,delay=0,age=0,prev=0,speed=1,mode='',tool='',turn=0,hover=null,confirmCell=null,hit=[],selected=null,undo=[],tim,initialized=false,saveBlocked=false;
 let pathStart=null,autoRoute=null,surface='stone',reface=false,editor=null;
 let W=0,H=0,D=1,cam={x:0,y:0,k:1},dirty=true,slug='',t0=0;
 function note(msg,error=false){
@@ -33,7 +37,8 @@ function note(msg,error=false){
  if(error)audio.effect('error');
 }
 function load(v){
- sim.load(v);s=sim.state;reface=false;pathStart=autoRoute=null;undo=[];mode=tool='';hover=confirmCell=null;ground=null;age=s.ticks/8;delay=0;speed=1;dirty=true;
+ leaveMap();
+ sim.load(v);s=sim.state;surface=map.surface;reface=false;pathStart=autoRoute=null;undo=[];mode=tool='';hover=confirmCell=null;ground=null;age=s.ticks/8;delay=0;speed=1;dirty=true;
 }
 function save(k=key,explicit=false){
  if(saveBlocked&&!explicit)return false;
@@ -41,20 +46,31 @@ function save(k=key,explicit=false){
  catch{if(!saveBlocked||explicit)note(tr('Storage full. Export your park.','Stockage plein. Exportez votre parc.'),true);saveBlocked=true;return false}
 }
 function center(){
- cam.x=0;cam.y=innerWidth<620?-7:-26;cam.k=clamp(min(innerWidth/878,innerHeight/562),innerWidth<620?.78:.67,2.1);dirty=true
+ leaveMap();
+ const empty=!s.objects.some(o=>defs[o.id]?.price);
+ const scale=32/side;
+ cam.x=0;cam.y=innerWidth<620?-7:-26;
+ cam.k=clamp(min(innerWidth/878,innerHeight/562),innerWidth<620?.78:.67,2.1)*Math.pow(scale,.72);
+ if(map.id&&empty){
+  cam.k=max(cam.k,W<640?.79:1);
+  const lead=min(side*.21,W*.35/(32*cam.k),H*.21/(16*cam.k));
+  [cam.x,cam.y]=pt(map.gate[0],map.gate[1]-lead)
+ }
+ dirty=true
 }
 function resize(){
  W=innerWidth;H=innerHeight;D=min(devicePixelRatio||1,2,Math.sqrt(4400000/W/H));canvas.width=round(W*D);canvas.height=round(H*D);
- if(!initialized)center();else if(editor)requestAnimationFrame(()=>frameTrack(true));else if(confirmCell)requestAnimationFrame(revealPreview);dirty=true
+ if(!initialized)center();else if(overviewCam){leaveMap(true);mapView()}else if(editor)requestAnimationFrame(()=>frameTrack(true));else if(confirmCell)requestAnimationFrame(revealPreview);dirty=true
 }
 function local(x,y){return [(x-W/2)/cam.k+cam.x,(y-H/2)/cam.k+cam.y]}
 function limit(){
- if(editor){cam.x=clamp(cam.x,-1150,1150);cam.y=clamp(cam.y,-930,880);dirty=true;return}
- const i=cam.x/64+cam.y/32+15.5,j=-cam.x/64+cam.y/32+15.5;
- [cam.x,cam.y]=pt(clamp(i,2,29),clamp(j,2,29));dirty=true;
+ if(editor){cam.x=clamp(cam.x,-side*32-270,side*32+270);cam.y=clamp(cam.y,-side*16-470,side*16+420);dirty=true;return}
+ const i=cam.x/64+cam.y/32+(side-1)/2,j=-cam.x/64+cam.y/32+(side-1)/2;
+ [cam.x,cam.y]=pt(clamp(i,1,side-2),clamp(j,1,side-2));dirty=true;
 }
 function zoom(f,x=W/2,y=H/2){
- const [a,b]=local(x,y);cam.k=clamp(cam.k*f,.45,4.2);cam.x=a-(x-W/2)/cam.k;cam.y=b-(y-H/2)/cam.k;limit()
+ leaveMap();
+ const [a,b]=local(x,y);cam.k=clamp(cam.k*f,min(.45,(W-30)/(side*64)),4.2);cam.x=a-(x-W/2)/cam.k;cam.y=b-(y-H/2)/cam.k;limit()
 }
 function update(){
  const set=(id,v)=>{const o=el(id);if(o&&o.textContent!==String(v))o.textContent=v};
@@ -73,7 +89,7 @@ function hud(){
  '<div id="speed" class="panel">'+button('visitors','<span id="climate"></span><span id="day"></span>',tr('Forecast and visitors','Météo et visiteurs'),'date')+split+
  [0,1,2,4].map((n,i)=>sq('speed:'+n,['pause','play','fast-forward','skip-forward'][i],n?n+'×':tr('Pause','Pause'),'spd'+(speed===n?' on':''))).join('')+split+sq('settings','settings',tr('Settings','Réglages'))+'</div></div>'+
  '<div id="gear">'+sq('sound',audio.enabled?'volume-2':'volume-x',audio.enabled?tr('Mute','Couper le son'):tr('Enable sound','Activer le son'),'panel')+sq('files','save',tr('Saved parks','Parcs sauvegardés'),'panel')+'</div>'+
- '<div id="zoom" class="panel">'+sq('in','plus',tr('Zoom in','Zoom avant'))+split+sq('out','minus',tr('Zoom out','Zoom arrière'))+split+sq('center','locate-fixed',tr('Center park','Recentrer le parc'))+'</div>'+
+ '<div id="zoom" class="panel">'+sq('mapview','map',tr('Whole map','Carte complète'))+split+sq('in','plus',tr('Zoom in','Zoom avant'))+split+sq('out','minus',tr('Zoom out','Zoom arrière'))+split+sq('center','locate-fixed',tr('Center park','Recentrer le parc'))+'</div>'+
  button('goals',icon('trophy',25)+'<span><strong id="goal"></strong><i><b id="bar"></b></i></span>',tr('Park management and goals','Gestion et objectifs'),'panel tasks')+
  '<div id="dock" class="panel">'+Object.entries(groups).map(([id,labels])=>(id==='remove'?split:'')+button('mode:'+id,img(id)+tr(...labels),'',id==='remove'?'red':'')).join('')+'</div>';
  for(const name of ['brand','tasks','date'])$('.'+name).id=name;
@@ -181,6 +197,7 @@ function buildUI(){
  dirty=true;
 }
 function choose(g,id){
+ leaveMap(true);
  pathStart=autoRoute=null;if(!id)savedShelf=0;if(g!=='path')reface=false;
  if(!!mode!==!!g)ground=null;mode=g;tool=id||Object.values(defs).find(a=>a.group===g)?.id||'';turn=tool==='smskull'?2:0;confirmCell=hover=null;buildUI();
  if(drawer.querySelector('.shelf')&&!id)drawer.querySelector('.shelf').scrollLeft=0;
@@ -220,15 +237,16 @@ function paint(){
  const c=ctx,k=cam.k*D,cx=round(D*W/2-cam.x*k),cy=round(D*H/2-cam.y*k);
  c.setTransform(1,0,0,1,0,0);c.fillStyle='#42bacc';c.fillRect(0,0,canvas.width,canvas.height);
  c.setTransform(k,0,0,k,cx,cy);c.imageSmoothingEnabled=true;c.imageSmoothingQuality="medium";
- if(!ground)ground=terrain(sim.anchors,defs,!!mode);c.drawImage(ground,-1060,-576,2120,1152);
+ if(!ground)ground=terrainBuffer=terrain(sim.anchors,defs,!!mode,terrainBuffer);
+ c.drawImage(ground,-ground.worldW/2,-ground.worldH/2,ground.worldW,ground.worldH);
  const t=age,list=[];hit=[];
  const visible=(x,y,w=60,h=110)=>abs(x-cam.x)<W/(2*cam.k)+w&&y+90>cam.y-H/(2*cam.k)&&y-h<cam.y+H/(2*cam.k);
  for(let i=0;i<400;i++){
-  const ix=rand(i+444)*32,iy=rand(i+5888)*32;if(land(round(ix),round(iy)))continue;
+  const ix=rand(i+444)*side,iy=rand(i+5888)*side;if(land(round(ix),round(iy)))continue;
   let [x,y]=pt(ix,iy);if(!visible(x,y))continue;
   y+=19;c.fillStyle='rgba(255,255,236,'+(.39+.29*Math.sin(i+t*2))+')';c.fillRect(x+Math.sin(t+i)*4,y,9,1.5)
  }
- if(visible(-371,217))boat(c,t);
+ boat(c,t);
  for(const b of s.objects){
   if(b===editor?.old)continue;
   if(b.id==='customrail'){
@@ -242,8 +260,8 @@ function paint(){
  for(let i=0;i<E.count()*8;i+=8){
   if(g[i+5]===1)continue;
   const p=g[i],q=g[i+1],v=g[i+7],f=min(1,(g[i+2]+delay*(89+v%44))/1024);
-  const dx=q%32-p%32,dy=(q>>5)-(p>>5);
-  const [x,y]=pt(p%32+dx*f+(rand(v+815)-.5)*.61,(p>>5)+dy*f+(rand(v+249)-.5)*.61);
+  const dx=q%side-p%side,dy=floor(q/side)-floor(p/side);
+  const [x,y]=pt(p%side+dx*f+(rand(v+815)-.5)*.61,floor(p/side)+dy*f+(rand(v+249)-.5)*.61);
   if(visible(x,y))list.push({x,y,z:y,v,dx:dx-dy,dy:dx+dy});
  }
  list.sort((a,b)=>a.z-b.z);
@@ -301,6 +319,9 @@ function loop(now){
 const pointers=new Map();let pinched=false,drag=false;
 function tap(x,y,touch){
  let [a,b]=local(x,y),[i,j]=tile(a,b);
+ if(overviewCam){
+  leaveMap(true);cam.x=a;cam.y=b;cam.k=max(cam.k,W<630?1.15:1.42);limit();return
+ }
  if(editor){designTap(i,j);return}
  if(mode){
   if(mode==='remove')edit(i,j);
@@ -343,8 +364,11 @@ canvas.onlostpointercapture=canvas.onpointercancel=e=>pointers.delete(e.pointerI
 canvas.onpointerleave=()=>{hover=null;dirty=true};canvas.oncontextmenu=e=>e.preventDefault();
 canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(-clamp(e.deltaY,-150,150)*.002),e.clientX,e.clientY)},{passive:false});
 function chooseSpeed(v){speed=v;document.querySelectorAll('.spd').forEach(e=>{e.classList.toggle('on',e.dataset.act==='speed:'+v);e.setAttribute('aria-pressed',e.classList.contains('on'))});dirty=true}
-function close(){modal.close();dirty=true}
+function close(){sampleParks.clear();watchCards?.disconnect();modal.close();dirty=true}
 function pane(title,body){
+ watchCards?.disconnect();
+ if(slug!=='new'&&slug!=='brief')sampleParks.clear();
+ modal.classList.toggle('chooser',slug==='new');modal.classList.toggle('brief',slug==='brief');
  modal.classList.toggle('browse',slug==='catalog');modal.classList.toggle('manage',!!tabLabels[slug]);
  modal.innerHTML='<header><h2>'+esc(title)+'</h2>'+sq('close','x',tr('Close','Fermer'))+'</header><div class="content">'+body+'</div>';
  if(!modal.open)modal.showModal();modal.scrollTop=0;
@@ -479,23 +503,123 @@ function manager(id){
  const active=modal.querySelector('.tabs .on');
  if(active)active.parentNode.scrollLeft=active.offsetLeft-40
 }
-function newGame(){
- const desc=['',tr('Grow a family park with four gentle rides, food choices and clean grounds.','Développez un parc familial avec quatre manèges doux, une offre alimentaire variée et un site propre.'),tr('Restore worn rides, upgrade facilities and repay $15,000 in debt.','Remettez les manèges en état, améliorez les installations et remboursez une dette de 15 000 $.'),tr('Develop 14 distinct rides and reach 8,000 admissions.','Développez 14 manèges différents et cumulez 8 000 entrées.')];
- pane(tr('New park','Nouveau parc'),'<h3>'+tr('Scenarios','Scénarios')+'</h3>'+
- [1,2,3].map(i=>{
- const iconId=['','cups','coaster','ship'][i],best=Number(read('pine.medal.'+i));
- return button('scenario:'+i,'<canvas class="thumb" data-pic="'+iconId+'"></canvas><span><b>'+seasonTitle(i)+'</b><strong>'+scenarios[i][2]+tr(' days',' jours')+' · '+money(scenarios[i][3])+(trophyNames[best]&&best>0?' · '+tr(...trophyNames[best]):'')+'</strong><small>'+desc[i]+'</small></span>','','scenario')
- }).join('')+
- '<h3>'+seasonTitle(0)+'</h3><small>'+tr('No deadline. All rides are available from the start.','Aucune échéance. Tous les manèges sont accessibles dès le départ.')+'</small>'+
- button('scenario:blank',tr('Empty park','Terrain libre')+' · '+money(24000),'','soft')+button('scenario:preset',tr('Starter park','Parc de départ')+' · '+money(12500),'','soft')+row('files','save',tr('Saved parks','Parcs sauvegardés')))
+// All start cards share the same deterministic factories as the actual game.
+let parkTab='scenario',parkSize=0,parkScroll=0,watchCards=null;
+const startTypes=['scenario','built','empty'];
+const sizeNames={0:['All','Toutes'],20:['Small','Petites'],32:['Medium','Moyennes'],48:['Large','Grandes']};
+const difficulty=[[],['Easy','Facile'],['Intermediate','Intermédiaire'],['Hard','Difficile']];
+const mapName=n=>tr(sizeNames[n][0],{20:'Petite',32:'Moyenne',48:'Grande'}[n])+' · '+n+' × '+n;
+const tabName=t=>t==='scenario'?tr('Scenarios','Scénarios'):t==='built'?tr('Built parks','Parcs bâtis'):tr('Empty land','Terrains');
+const starts=type=>type==='scenario'?[4,12,8,5,11,13,6,9,14,7,10,15,1,2,3]:[12,3,7,1,6,10,2,8,9,4,5,11,0];
+const locationOf=(type,id)=>islands[type==='scenario'?missionMap(id):id];
+const sampleParks=new Map();
+function startData(value,fresh=false){
+ const memo=lang+'-'+value;
+ if(!fresh&&sampleParks.has(memo))return sampleParks.get(memo);
+ const [type,num]=value.split('-'),id=+num;
+ const m=locationOf(type,id),challenge=type==='scenario',row=challenge?scenarios[id]:null;
+ const park=challenge?scenario(defs,id,lang):newPark(defs,id,type,lang);
+ const count=group=>park.objects.filter(b=>defs[b.id].group===group).length;
+ const rides=count('rides'),shops=count('shops');
+ const free=area(m)-park.objects.reduce((a,b)=>a+(b.wild?0:defs[b.id].size**2),0);
+ const record={type,id,m,park,row,challenge,rides,shops,free,title:challenge?seasonTitle(id):m[lang]};
+ if(!fresh)sampleParks.set(memo,record);
+ return record
+}
+const areas=new Map();
+function area(m){
+ if(!areas.has(m.id)){
+  let n=0;
+  for(let x=0;x<m.n;x++)for(let y=0;y<m.n;y++)if(landAt(m.id,x,y))n++;
+  areas.set(m.id,n)
+ }
+ return areas.get(m.id)
+}
+function cardArt(key,m,mark=''){
+ return '<span class="postcard"><canvas aria-hidden="true" width="560" height="280" data-start="'+key+'"></canvas><span class="carddims">'+m.n+' × '+m.n+'</span>'+mark+'</span>'
+}
+function renderStarts(){
+ watchCards?.disconnect();
+ const render=node=>{
+  const {m,park}=startData(node.dataset.start);
+  postcard(node,m.id,park.objects,defs)
+ };
+ if(typeof IntersectionObserver==='function'){
+  watchCards=new IntersectionObserver(items=>{
+   for(const item of items)if(item.isIntersecting&&item.target.isConnected){
+    watchCards.unobserve(item.target);render(item.target)
+   }
+  },{root:el('parkList'),rootMargin:'200px 0px'})
+ }
+ for(const canvas of modal.querySelectorAll('[data-start]')){
+  if(watchCards)watchCards.observe(canvas);else render(canvas)
+ }
+}
+function makeCard(i){
+ const key=parkTab+'-'+i,{m,challenge,row,rides,shops,free,park,title}=startData(key);
+ const best=challenge?Number(read('pine.medal.'+i)):0;
+ const medal=best>0&&trophyNames[best]?'<span class="bestmedal">'+icon('trophy',15)+tr(...trophyNames[best])+'</span>':'';
+ const subtitle=challenge?m[lang]+' · '+tr(...difficulty[row[4]]):rides?
+   rides+tr(' rides · ',' manèges · ')+shops+tr(' shops',' kiosques'):number(free)+tr(' free tiles',' cases libres');
+ return button('scenario:'+key,cardArt(key,m,medal)+
+   '<span class="cardtext"><b>'+esc(title)+'</b><span>'+esc(subtitle)+'</span>'+
+   '<strong>'+(challenge?row[2]+tr(' days',' jours')+' · ':'')+money(park.cash)+icon('chevron-right',16)+'</strong></span>','','parkcard')
+}
+function newGame(back=false){
+ slug='new';
+ const list=starts(parkTab).filter(i=>!parkSize||locationOf(parkTab,i).n===parkSize);
+ const nav=startTypes.map(t=>button('parkTab:'+t,tabName(t)+' <span>'+starts(t).length+'</span>','',parkTab===t?'on':'')).join('');
+ const filters=[0,20,32,48].map(n=>button('parkSize:'+n,tr(...sizeNames[n]),'',parkSize===n?'on':'')).join('');
+ pane(tr('New park','Nouveau parc'),
+  '<div class="parkfilters"><div class="parkmodes">'+nav+'</div><div class="parksizes">'+filters+'</div></div>'+
+  '<div id="parkList" tabindex="-1"><div class="parkgrid">'+list.map(makeCard).join('')+'</div></div>');
+ modal.querySelector('header h2').insertAdjacentHTML('afterend',sq('files','folder-open',tr('Saved parks','Parcs sauvegardés'),'openparks'));
+ for(const b of modal.querySelectorAll('.parkfilters button'))b.setAttribute('aria-pressed',b.classList.contains('on'));
+ el('parkList').scrollTop=back?parkScroll:0;renderStarts()
 }
 function brief(value){
- const id=Number(value)||0, state=id?scenario(defs,id,lang):initial(defs,value==='blank');
- const expect=id?scenarioGoals(state,census(state,defs),E):[];
- pane(id?seasonTitle(id):seasonTitle(0),'<div class="line"><b>'+tr('Starting cash','Budget initial')+'</b><strong>'+money(state.cash)+'</strong></div>'+
- (id?'<p>'+tr('Meet all targets by day ','Atteignez tous les objectifs avant la fin du jour ')+scenarios[id][2]+tr('. You can keep playing afterwards.','. La partie continue après cette date.')+'</p>'+table(expect.map(([n,t,en,fr])=>[tr(en,fr),number(t)]))+'<small>'+tr('Research unlocks nine more rides. The trophy opens your management tools.','La recherche débloque neuf manèges. Le trophée ouvre les outils de gestion.')+'</small>':'')+
- rule+'<p>'+tr('Starting replaces the active park. A separate copy of your current park will be saved in Saved parks.','Le nouveau parc remplacera la partie active. Une copie de la partie actuelle sera conservée dans Parcs sauvegardés.')+'</p>'+
- button('begin:'+value,tr('Start this park','Commencer cette partie'),'','primary')+button('new',tr('Back','Retour'),'','soft'))
+ if(el('parkList'))parkScroll=el('parkList').scrollTop;
+ slug='brief';
+ const {id,m,challenge,row,park,rides,shops,free,title}=startData(value);
+ const expected=challenge?onMap(m.id,()=>scenarioGoals(park,census(park,defs),{rating:()=>0,count:()=>0,stat:()=>0,accessible:()=>false})):[];
+ const summary=challenge?tr(row[6],row[7]):rides?
+  tr('The park is open and staffed. Set prices and expand at your own pace.','Le parc est ouvert et le personnel est en place. Ajustez les prix et agrandissez à votre rythme.'):
+  tr('Start with the entrance, a short path and natural vegetation. Trees clear automatically as you build.','Commencez avec une entrée, une courte allée et la végétation naturelle. Les arbres sauvages se retirent automatiquement à la construction.');
+ const facts=[[tr('Budget','Budget'),money(park.cash)],[tr('Rides','Manèges'),rides],[tr('Shops','Kiosques'),shops],[tr('Free tiles','Cases libres'),number(free)]];
+ pane(title,'<div class="parkbrief"><div class="parkview">'+cardArt(value,m)+
+   '<h3>'+(challenge?esc(m[lang])+' · ':tr('Map · ','Carte · '))+mapName(m.n)+'</h3>'+
+   '<div class="parkfacts">'+facts.map(([label,n])=>'<span>'+label+'<b>'+n+'</b></span>').join('')+'</div></div>'+
+   '<div class="parkdesc"><strong>'+(challenge?tr(...difficulty[row[4]])+' · '+row[2]+tr(' days',' jours'):tr('Free play · All rides unlocked','Jeu libre · Tous les manèges débloqués'))+'</strong><p>'+summary+'</p>'+
+   (challenge?table(expected.map(([,t,en,fr])=>[tr(en,fr),number(t)]))+'<small>'+tr('You can continue after the deadline.','Vous pourrez continuer après l’échéance.')+'</small>':
+   button('scenario:'+(rides?'empty':'built')+'-'+m.id,icon('repeat',17)+tr(rides?'See empty land':'See built park',rides?'Voir le terrain vierge':'Voir le parc bâti'),'','soft'))+
+   '<small>'+tr('Your current park will be copied to Saved parks as the previous park.','Le parc actuel sera conservé comme parc précédent dans Parcs sauvegardés.')+'</small></div></div>'+
+   '<div class="parkconfirm">'+button('backPark',tr('Back','Retour'),'','soft')+button('begin:'+value,icon('play',17)+tr('Start this park','Commencer la partie'),'','primary')+'</div>');
+ postcard(modal.querySelector('[data-start]'),m.id,park.objects,defs)
+}
+let overviewCam=null;
+function mapView(){
+ if(overviewCam){leaveMap(true);return}
+ if(mode)choose('');
+ overviewCam={...cam};
+ let l=Infinity,r=-Infinity,t=Infinity,b=-Infinity;
+ for(let x=0;x<side;x++)for(let y=0;y<side;y++)if(land(x,y)){
+  const [u,v]=pt(x,y);
+  l=min(l,u-52);r=max(r,u+52);t=min(t,v-98);b=max(b,v+44)
+ }
+ for(const o of s.objects)if(!o.wild){
+  const [u,v]=pt(o.x,o.y);t=min(t,v-(bounds[o.id]?.[1]||85));
+  if(o.id==='customrail')for(const seg of built(o).parts)for(const point of seg.points)t=min(t,project(point)[1]-28)
+ }
+ const top=el('speed').getBoundingClientRect().bottom+8,bottom=el('dock').getBoundingClientRect().top-8;
+ cam.k=min((W-(W>600?126:32))/(r-l),max(90,bottom-top)/(b-t));
+ cam.x=(l+r)/2;cam.y=(b+t)/2+(H-top-bottom)/2/cam.k;
+ document.body.classList.add('mapview');
+ note(map[lang]+' · '+side+' × '+side+' · '+tr('Tap to zoom in','Touchez pour agrandir'));dirty=true
+}
+function leaveMap(restore=false){
+ if(!overviewCam)return;
+ if(restore)cam=overviewCam;
+ overviewCam=null;document.body.classList.remove('mapview');el('toast').textContent='';dirty=true
 }
 const prevSlot='pinewater.previous.1';
 let filter='all',origin='';
@@ -577,9 +701,9 @@ function show(id){
  slug=id;
  if(tabLabels[id]){manager(id);return}
  if(id==='catalog'){gallery();return}
- if(id==='new'){newGame();return}
+ if(id==='new'){parkSize=0;parkTab='scenario';newGame();return}
  const title=tr('Saved parks','Parcs sauvegardés'),label=tr('Settings','Réglages'),report=tr('Park report','Rapport du parc'),goals=tr('Park goals','Objectifs du parc'),help=tr('How to play','Comment jouer'),credits=tr('Credits and source code','Crédits et code source');
- const newPark=tr('New park','Nouveau parc');
+
  if(id==='menu')pane(s.name,
   button('new',icon('plus')+tr('New park and scenarios','Nouveau parc et scénarios'),'','primary')+
   designButton()+row('goals','trophy',tr('Management and objectives','Gestion et objectifs'))+row('team','wrench',tr('Staff and maintenance','Équipe et entretien'))+row('report','chart-no-axes-combined',tr('Finances','Finances'))+row('lab','flask',tr('Research','Recherche'))+row('visitors','sun',tr('Forecast and visitors','Météo et visiteurs'))+row('music','music-2',tr('Music','Musique'))+row('files','save',title)+row('settings','settings',label)+row('help','circle-help',help)+row('about','info',credits)
@@ -615,13 +739,14 @@ function show(id){
  if(id==='files'){
   let last=null;try{last=JSON.parse(read(slot))}catch{}
   pane(title,'<p>'+tr('This park autosaves on this device. Export a copy before clearing browser data or switching devices.','Ce parc est sauvegardé automatiquement sur cet appareil. Exportez une copie avant d’effacer les données ou de changer d’appareil.')+'</p>'+
-   (read(prevSlot)?row('previous','folder-open',tr('Load previous park','Charger le parc précédent')):'')+
+   (read(prevSlot)?row('previousPark','folder-open',tr('Load previous park','Charger le parc précédent')):'')+
    button('checkpoint',icon('save')+(last?tr('Replace checkpoint','Remplacer le point de sauvegarde'):tr('Save checkpoint','Créer un point de sauvegarde')),'','primary')+
    (last?button('restore',icon('folder-open')+tr('Load ','Charger ')+esc(last.name)+' · '+tr('Day ','Jour ')+(floor(last.ticks/DAY)+1),'','soft'):'')+rule+
    row('export','download',tr('Export park (.json)','Exporter le parc (.json)'))+row('import','upload',tr('Import park (.json)','Importer un parc (.json)'))+
    '<small>'+tr('Only Pinewater Park files are supported.','Seuls les fichiers de Pinewater Park sont compatibles.')+'</small>')
  }
  if(id==='help')pane(help,
+  '<h3>'+tr('Park maps','Cartes du parc')+'</h3><p>'+tr('Choose New park and scenarios for 15 challenges or 13 locations in free play. Use the map button above zoom to see the entire park, then tap a spot to zoom in.', 'Dans Nouveau parc et scénarios, choisissez parmi 15 défis et 13 terrains de jeu libre. Touchez la carte au-dessus du zoom pour voir le parc entier, puis touchez la zone à agrandir.')+'</p>'+
   '<h3>'+tr('Navigation','Navigation')+'</h3><p>'+tr('Drag to pan. Pinch, scroll or use + and − to zoom. Tap a ride or shop to change its price, check visits or close it.','Glissez pour déplacer la carte. Pincez, utilisez la molette ou les boutons + et − pour zoomer. Touchez un manège ou un kiosque pour voir les visites, modifier le prix ou le fermer.')+'</p>'+
   '<h3>'+tr('Construction','Construction')+'</h3><p>'+tr('Choose an item and tap the map. Use the four arrows to move the preview one tile at a time. Red crosses show blocked tiles. Tap Place to pay and build, or × to cancel. Wild trees clear automatically. Removal takes one tap.','Choisissez un objet et touchez le terrain. Les flèches déplacent l’aperçu d’une case. Les cases rouges marquées d’une croix sont bloquées. Touchez Placer pour payer et construire ou × pour annuler. Les arbres sauvages disparaissent à la construction. Le retrait se fait en un toucher.')+'</p>'+
   '<h3>'+tr('Custom coaster','Circuit sur mesure')+'</h3><p>'+tr('In Rides, choose Custom coaster. Set the station, choose a piece and tap Add. For a first ride, try Lift, Drop and Loop on the suggested site. Tap Auto-link to preview the return, Add all, then Test and Build. Tap the track to edit it later.', 'Dans Manèges, choisissez Sur mesure. Posez la gare, choisissez un morceau et touchez Ajouter. Pour commencer, essayez Montée, Descente et Looping à la position proposée. Touchez Relier la gare pour voir le retour, puis Tout ajouter, Essai et Construire. Touchez les rails pour les modifier plus tard.')+'</p>'+
@@ -633,12 +758,12 @@ function show(id){
   '<h3>'+tr('Play offline','Jouer hors ligne')+'</h3><p>'+tr('Open in Safari and choose Share, then Add to Home Screen. Launch once online from the icon. Export before switching between browser and installed app.','Dans Safari, choisissez Partager, puis Sur l’écran d’accueil. Lancez le jeu une première fois en ligne depuis l’icône. Exportez votre parc avant de passer du navigateur à l’app installée.')+'</p><small id="offline">'+tr('Checking offline files…','Vérification des fichiers hors ligne…')+'</small>'+row('files','save',title));
  if(id==='help')cachesReady();
  if(id==='about')pane(credits,
-  '<h3>Pinewater Park · 4.0</h3><small>'+tr('Original artwork and C++ simulation. Distributed under GPLv3, without warranty.','Illustrations et simulation C++ originales. Distribution sous GPLv3, sans garantie.')+'</small>'+
+  '<h3>Pinewater Park · 5.0</h3><small>'+tr('Original artwork and C++ simulation. Distributed under GPLv3, without warranty.','Illustrations et simulation C++ originales. Distribution sous GPLv3, sans garantie.')+'</small>'+
   '<div class="about"><a href="source/pinewater.zip" download>'+tr('Game source and build scripts','Code source et scripts de compilation')+'</a><br><a href="LICENSE.txt" target="_blank">GNU GPL v3</a> · <a href="source/README.txt" target="_blank">'+tr('Build notes','Compilation')+'</a></div>'+rule+
   '<h3>'+tr('Music and sound','Musique et son')+'</h3><p>'+tracks.map(a=>a[1]+' · '+a[2]).join('<br>')+'<br>Interface Sounds · Kenney</p><a href="audio/credits.txt" target="_blank">'+tr('Audio credits and CC0 sources','Crédits et sources audio CC0')+'</a>'+rule+'<div><a href="source/nunito-OFL.txt" target="_blank">Nunito Sans</a></div>');
 }
 async function cachesReady(){
- let ok=false;try{let r=await navigator.serviceWorker.getRegistration();ok=!!r?.active&&!!(await caches.match('./park.wasm'))&&!!(await caches.match('./index.html'))&&!!(await caches.match('./placement.js'))&&!!(await caches.match('./wood.js'))&&!!(await caches.match('./rail-view.js'))&&!!(await caches.match('./paving.js'))&&!!(await caches.match('./audio/horns.mp3'))}catch{}
+ let ok=false;try{let r=await navigator.serviceWorker.getRegistration();ok=!!r?.active&&!!(await caches.match('./park.wasm'))&&!!(await caches.match('./index.html'))&&!!(await caches.match('./placement.js'))&&!!(await caches.match('./wood.js'))&&!!(await caches.match('./rail-view.js'))&&!!(await caches.match('./paving.js'))&&!!(await caches.match('./layouts.js'))&&!!(await caches.match('./postcard.js'))&&!!(await caches.match('./audio/horns.mp3'))}catch{}
  if(el('offline'))el('offline').textContent=ok?tr('Game files are cached on this device.','Les fichiers du jeu sont en cache sur cet appareil.'):tr('Offline files are not ready. Keep this device online.','Les fichiers hors ligne ne sont pas prêts. Gardez cet appareil connecté.')
 }
 function replace(v){load(v);center();close();hud();save(key,true)}
@@ -663,13 +788,18 @@ function act(action){
   pin(r.at(-1));break
  }
  case 'returnPage':show(origin);break;
+ case 'parkSize':parkSize=+value;newGame();break;
+ case 'parkTab':parkTab=value;newGame();break;
+ case 'backPark':newGame(true);break;
  case 'scenario':brief(value);break;
+ case 'mapview':mapView();break;
  case 'begin':{
-  if(!save(prevSlot,true)){pane(tr('Save failed','Échec de sauvegarde'),row('files','save',tr('Export this park first','Exportez d’abord ce parc')));break}
-  replace(+value?scenario(defs,+value,lang):initial(defs,value==='blank'));
-  if(+value)show('goals');break
+  if(!save(prevSlot,true)){slug='files';pane(tr('Save failed','Échec de sauvegarde'),row('files','save',tr('Export this park first','Exportez d’abord ce parc')));break}
+  const {park,challenge}=startData(value,true);
+  replace(park);
+  if(challenge)show('goals');break
  }
- case 'previous':try{confirmLoad(validate(read(prevSlot),defs))}catch{note(tr('Cannot load park','Chargement impossible'),true)}break;
+ case 'previousPark':try{confirmLoad(validate(read(prevSlot),defs))}catch{note(tr('Cannot load park','Chargement impossible'),true)}break;
  case 'borrow':case 'payback':case 'admission':case 'hire0':case 'hire1':case 'hire2':case 'budget':case 'focus':case 'promo':case 'upgrade':case 'service':managerAct(id,+value);break;
  case 'surface':surface=value;buildUI();break;
  case 'reface':reface=!reface;buildUI();break;
@@ -786,8 +916,8 @@ function rideInfo(b){
  return railStats(built(b))+railBtn('name',icon('pencil',17)+tr('Name this ride','Nommer le manège'),'soft')+railBtn('modify',icon('pencil')+tr('Edit track','Modifier le circuit'),'soft')
 }
 function stationSpot(){
- const [x,y,rot]=[[14,8,2],[21,17,3],[14,8,2],[10,16,2]][s.plan.scenario];
- const suggested=!s.plan.scenario&&!s.objects.some(o=>o.id==='coaster')?seedTrack(14,16,1):seedTrack(x,y,rot);
+ const [x,y,rot]=map.id?[map.gate[0]-1,map.gate[1]-3,2]:[[14,8,2],[21,17,3],[14,8,2],[10,16,2]][s.plan.scenario];
+ const suggested=!map.id&&!s.plan.scenario&&!s.objects.some(o=>o.id==='coaster')?seedTrack(14,16,1):seedTrack(x,y,rot);
  const ctx=context(sim),suitable=b=>{
   if(!hasAccess(sim,b,defs))return false;
   const q=layout({...b,rails:['up','down','loop']},ctx);
@@ -805,7 +935,7 @@ function stationSpot(){
   }
  }
  spots.sort((a,b)=>a.dist-b.dist);
- for(const {v} of spots.slice(0,28))for(let i=0;i<2;i++){
+ for(const {v} of spots)for(let i=0;i<2;i++){
   if(suitable(v))return v;v.rot=(v.rot+2)%4
  }
  return spots[0]?.v||suggested
@@ -1051,7 +1181,7 @@ function designAction(op){
  }
 }
 async function start(){
- const {instance}=await WebAssembly.instantiate(await (await fetch('./park.wasm?v=4')).arrayBuffer());
+ const {instance}=await WebAssembly.instantiate(await (await fetch('./park.wasm?v=5')).arrayBuffer());
  E=instance.exports;defs=catalog();for(const d of Object.values(defs))if(d.box)bounds[d.id]=d.box;sim=simulation(E,defs);
  const auto=read(key);try{load(auto?validate(auto,defs):initial(defs))}catch{load(initial(defs));saveBlocked=true;note(tr('Autosave unreadable. Manual save required.','Sauvegarde illisible. Enregistrez manuellement.'),true)}
  resize();hud();paint();initialized=true;el('loading').remove();

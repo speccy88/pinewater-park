@@ -1,8 +1,8 @@
 // Pinewater Park • SPDX-License-Identifier: GPL-3.0-only
-import {pt,diamond} from './art.js?v=4';
-import {drawRail,railColors} from './rail-art.js?v=4';
-import {drawCar,drawStation} from './rail-cars.js?v=4';
-import {dirs,built} from './rails.js?v=4';
+import {pt,diamond} from './art.js?v=5';
+import {drawRail,railColors} from './rail-art.js?v=5';
+import {drawCar,drawStation} from './rail-cars.js?v=5';
+import {dirs,built} from './rails.js?v=5';
 const {min,max,ceil,floor,hypot,atan2,PI}=Math;
 const atlas=new Map();
 let bytes=0;

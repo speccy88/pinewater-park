@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {details} from './rails.js?v=4';
-import {eachTile} from './world.js?v=4';
-import {index} from './art.js?v=4';
-import {DAY,weather,normalize,appeal,census,effects,daily,earn,stopped,capacity} from './strategy.js?v=4';
+import {details} from './rails.js?v=5';
+import {eachTile} from './world.js?v=5';
+import {index} from './art.js?v=5';
+import {DAY,weather,normalize,appeal,census,effects,daily,earn,stopped,capacity} from './strategy.js?v=5';
+import {useMap,side,map} from './grid.js?v=5';
 export {DAY};
 export function simulation(engine,defs){
  const guests=new Int32Array(engine.memory.buffer,engine.walkers(),480*8);
@@ -38,7 +39,10 @@ export function simulation(engine,defs){
   }
  }
  function load(state){
-  s=normalize(state,defs);events.length=0;engine.restore(0,s.seed);
+  const next=normalize(state,defs);
+  useMap(next.map);
+  if(!engine.grid(side,index(...map.gate)))throw Error('Invalid park grid');
+  s=next;events.length=0;engine.restore(0,s.seed);
   if(s.walk){guests.set(s.walk);engine.restore(s.visitors,s.seed)}
   rebuild();if(!s.walk)engine.begin(s.visitors,s.seed);
  }

@@ -1,6 +1,8 @@
 // Pinewater Park. Copyright (C) 2026 Pinewater Park contributors.
 // SPDX-License-Identifier: GPL-3.0-only. See LICENSE.txt.
-constexpr int N=32, S=N*N, Max=480, Gate=15+23*N;
+// Active tile IDs are x + y*N. Old parks default to their original gate and stride.
+constexpr int MaxTiles=48*48, Max=480;
+static int N=32, S=32*32, Gate=15+23*32;
 static unsigned seed=47919;
 unsigned pick(unsigned n){seed^=seed<<13; seed^=seed>>17; seed^=seed<<5;return seed%n;}
 int clamp(int n,int a,int b){return n<a?a:n>b?b:n;}
@@ -13,19 +15,34 @@ struct Business{
  int pos,size,price,base,upkeep,cap,attraction,open,group,kind;
  int door,busy,riders,revenue,waiting,turned;
 };
-static int paths[S],adj[S][4],degree[S],reachable[S],num,items,score,demand,cost,scenery,arrivals;
-static int visit[S];static Walker people[Max];static Business rides[S];
+static int paths[MaxTiles],adj[MaxTiles][4],degree[MaxTiles],reachable[MaxTiles],num,items,score,demand,cost,scenery,arrivals;
+static int visit[MaxTiles];static Walker people[Max];static Business rides[MaxTiles];
 static int gateFee=4,benchmark=4,market=0,demandPercent=100,ratingDelta=0;
-static int kinds[S+1],groups[7],live,active;
-static int weights[S];
-// One distance field per destination. Paths are undirected, and each field
-// is built once per layout, shared by all walkers headed for the same door.
-static short distanceMap[S][S];
-static bool cached[S];
+static int kinds[MaxTiles+1],groups[7],live,active;
+static int weights[MaxTiles];
+// Share distance fields across all visitors targeting a door. Keep the gate in
+// slot zero and recycle the remaining slots so memory stays bounded on mobile.
+constexpr int Fields=256;
+static short distanceMap[Fields][MaxTiles];
+static int slotFor[MaxTiles],originOf[Fields],nextSlot=1;
+static bool connected=false;
+void clearFields(){
+ for(int p=0;p<S;p++)slotFor[p]=-1;
+ for(int i=0;i<Fields;i++)originOf[i]=-1;
+ nextSlot=1;connected=false;
+}
 const short* distances(int origin){
- short* d=distanceMap[origin];
- if(cached[origin])return d;
- int q[S],head=0,end=0;
+ int slot=slotFor[origin];
+ if(slot>=0)return distanceMap[slot];
+ if(origin==Gate)slot=0;
+ else{
+  slot=nextSlot++;
+  if(nextSlot==Fields)nextSlot=1;
+  if(originOf[slot]>=0)slotFor[originOf[slot]]=-1;
+ }
+ originOf[slot]=origin;slotFor[origin]=slot;
+ short* d=distanceMap[slot];
+ int q[MaxTiles],head=0,end=0;
  for(int i=0;i<S;i++)d[i]=-1;
  d[origin]=0;q[end++]=origin;
  while(head<end){
@@ -34,7 +51,6 @@ const short* distances(int origin){
    int n=adj[p][j];if(d[n]<0){q[end++]=n;d[n]=d[p]+1;}
   }
  }
- cached[origin]=true;
  return d;
 }
 int choice(const Walker& v){
@@ -86,7 +102,15 @@ __attribute__((export_name("configure"))) void configure(int gate,int percent,in
 }
 __attribute__((export_name("reset"))) void reset(int decor){
  items=0;scenery=clamp(decor,0,35);configure(4,100,0,0);
- for(int i=0;i<S;i++){paths[i]=0;degree[i]=0;visit[i]=-1;cached[i]=false;}
+ clearFields();
+ for(int i=0;i<S;i++){paths[i]=0;degree[i]=0;visit[i]=-1;}
+}
+// Call when opening a park, before restoring guests or rebuilding attractions.
+__attribute__((export_name("grid"))) int grid(int side,int gateIndex){
+ if((side!=20&&side!=32&&side!=48)||gateIndex<0||gateIndex>=side*side)return 0;
+ N=side;S=side*side;Gate=gateIndex;
+ num=live=active=arrivals=demand=cost=score=0;
+ reset(0);return 1;
 }
 __attribute__((export_name("path"))) void path(int p){if(p>=0&&p<S)paths[p]=1;}
 __attribute__((export_name("add"))) void add(int p,int size,int price,int base,int expense,int cap,int appeal,int open,int group,int kind){
@@ -104,16 +128,16 @@ __attribute__((export_name("stat"))) int stat(int p,int field){
  auto& b=rides[visit[p]];
  return field==0?b.door:field==1?b.busy:field==2?b.riders:field==3?b.revenue:field==4?b.waiting:field==5?b.turned:-1;
 }
-__attribute__((export_name("accessible"))) int accessible(int p){return p>=0&&p<S&&distanceMap[Gate][p]>=0;}
+__attribute__((export_name("accessible"))) int accessible(int p){return connected&&p>=0&&p<S&&distanceMap[0][p]>=0;}
 __attribute__((export_name("connect"))) void connect(){
- int offsets[4]={-1,1,-N,N};paths[Gate]=1;
+ int offsets[4]={-1,1,-N,N};paths[Gate]=1;clearFields();
  for(int p=0;p<S;p++){
-  degree[p]=0;cached[p]=false;kinds[p]=0;
+  degree[p]=0;kinds[p]=0;
   if(!paths[p])continue;
   for(int j=0;j<4;j++){int n=p+offsets[j];if(n>=0&&n<S&&paths[n]&&!(j==0&&p%N==0)&&!(j==1&&p%N==N-1))adj[p][degree[p]++]=n;}
  }
  kinds[S]=0;for(int i=0;i<=Service;i++)groups[i]=0;
- const auto* dist=distances(Gate);live=0;
+ const auto* dist=distances(Gate);connected=true;live=0;
  for(int p=0;p<S;p++)if(dist[p]>=0)reachable[live++]=p;
  int appeal=0,over=0,closed=0,unique=0,shops=0;cost=0;active=0;
  for(int i=0;i<items;i++){

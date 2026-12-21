@@ -1,11 +1,12 @@
 // Pinewater Park • SPDX-License-Identifier: GPL-3.0-only
-import {surfaceCost} from './paths.js?v=4';
-import {drawPaving} from './paving.js?v=4';
-import {land,index,pt,diamond,drawThing} from './art.js?v=4';
-import {entry,eachTile} from './world.js?v=4';
+import {surfaceCost} from './paths.js?v=5';
+import {drawPaving} from './paving.js?v=5';
+import {land,index,pt,diamond,drawThing} from './art.js?v=5';
+import {entry,eachTile} from './world.js?v=5';
 
+import {side} from './grid.js?v=5';
 const steps={nw:[-1,0],ne:[0,-1],sw:[0,1],se:[1,0]};
-const clamp=n=>Math.max(0,Math.min(31,n));
+const clamp=n=>Math.max(0,Math.min(side-1,n));
 export function shiftCell([x,y],direction){
  const [dx,dy]=steps[direction]||[0,0];
  return [clamp(x+dx),clamp(y+dy)];
@@ -116,13 +117,13 @@ export function pathPlan(sim,defs,start,end,turn=0,route=null,style='stone',refa
 // A single extra tile always costs more than any shorter route on this map.
 export function routeToGate(sim,defs,b){
  const size=defs[b.id].size,from=new Map(),dist=new Map(),front=[];
- const key=(x,y)=>x+32*y;
+ const key=index;
  function offer(x,y,parent){
   if(!land(x,y))return;
   const k=key(x,y),item=sim.cells.get(k);
   if(item&&!item.wild&&item.id!=='path'&&item.id!=='gate')return;
   const paved=item?.id==='path'||item?.id==='gate';
-  const d=(parent===-1?0:dist.get(parent))+(paved?1:1025);
+  const d=(parent===-1?0:dist.get(parent))+(paved?1:side*side+1);
   if(d>=(dist.get(k)??Infinity))return;
   dist.set(k,d);from.set(k,parent);front.push([d,k])
  }
@@ -136,10 +137,10 @@ export function routeToGate(sim,defs,b){
   if(d!==dist.get(k))continue;
   if(sim.engine.accessible(k)){
    const route=[];
-   for(let n=from.get(k);n!==-1;n=from.get(n))route.push([n%32,n>>5]);
+   for(let n=from.get(k);n!==-1;n=from.get(n))route.push([n%side,Math.floor(n/side)]);
    return route
   }
-  const x=k%32,y=k>>5;
+  const x=k%side,y=Math.floor(k/side);
   offer(x-1,y,k);offer(x+1,y,k);offer(x,y-1,k);offer(x,y+1,k)
  }
  return []

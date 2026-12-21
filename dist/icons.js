@@ -10,6 +10,7 @@ function paint(name){
  const box=(x,y,w,h,r=1,solid=false)=>{c.beginPath();c.roundRect(x,y,w,h,r);if(solid)c.fill();else c.stroke()};
  const flip=()=>{c.translate(24,0);c.scale(-1,1)};
  switch(name){
+  case 'map':l(2,6,8,3,16,6,22,3,22,18,16,21,8,18,2,21,2,6);l(8,3,8,18);l(16,6,16,21);break;
   case 'grid':for(const x of [3,13.5])for(const y of [3,13.5])box(x,y,7.5,7.5,1.7);break;
   case 'sun':arc(12,12,5);c.translate(12,12);for(let j=0;j<8;j++){l(0,-8,0,-11);c.rotate(Math.PI/4)}break;
   case 'rain':case 'cloud':l(6,15,4,15,2,13,2,10,5,8,7,8,8,5,11,3,14,3,17,5,18,8,20,8,22,10,22,13,20,15,6,15);if(name==='rain'){l(8,18,7,21);l(13,18,12,21);l(18,18,17,21)}break;

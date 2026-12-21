@@ -1,12 +1,8 @@
 // Pinewater Park • SPDX-License-Identifier: GPL-3.0-only
-import {projects} from './expansion.js?v=4';
+import {projects} from './expansion.js?v=5';
 export const DAY=800;
-export const scenarios=[
- ['Free play','Jeu libre',0,0],
- ['Family gardens','Jardins familiaux',18,14000],
- ['Pier restoration','Rénovation du quai',30,4300],
- ['Lake resort','Domaine du lac',48,16500]
-];
+import {missions,missionGoals} from './missions.js?v=5';
+export const scenarios=missions;
 export const weatherNames=[['Sunny','Soleil'],['Hot','Chaleur'],['Rain','Pluie'],['Cloudy','Nuages']];
 export const weather=(s, offset=0)=>[0,0,3,1,1,2,0,3,0,2,2,1,0,0,3,1][(Math.floor(s.ticks/DAY)+offset)%16];
 export const roster=[['Cleaners','Entretien',85],['Mechanics','Mécanique',140],['Entertainers','Animation',105]];
@@ -34,7 +30,7 @@ export function normalize(s,defs){
  const p=s.plan;
  const num=(v,a,b)=>{if(!Number.isSafeInteger(v)||v<a||v>b)throw Error('Invalid park management data')};
  const arr=(a,n,m)=>{if(!Array.isArray(a)||a.length!==n)throw Error();for(const v of a)num(v,0,m)};
- num(p.scenario,0,3);num(p.admission,0,20);num(p.loan,0,25000);arr(p.staff,3,12);
+ num(p.scenario,0,scenarios.length-1);num(p.admission,0,20);num(p.loan,0,25000);arr(p.staff,3,12);
  num(p.clean,0,100);num(p.focus,0,2);arr(p.work,3,12);num(p.budget,0,2);
  num(p.ad,0,3);num(p.days,0,3);num(p.medal,0,3);num(p.won,0,1e8);
  num(p.streak,0,1e8);num(p.best,0,1e8);num(p.awards,0,(1<<20)-1);num(p.baseAdmissions,0,s.admitted);
@@ -116,6 +112,7 @@ export function daily(s,defs,guests,rating,gate,cost){
  return events
 }
 export function scenarioGoals(s,c,E){
+ if(s.plan.scenario>3)return missionGoals(s,c,E);
  const p=s.plan;
  const v=s.admitted-p.baseAdmissions;
  return [

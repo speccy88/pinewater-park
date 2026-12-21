@@ -1,29 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {drawFair} from './fair-decor.js?v=4';
-import {drawPaving} from './paving.js?v=4';
-import {drawFlat} from './flat-rides.js?v=4';
-import {drawTrack} from './track-rides.js?v=4';
-import {drawThrill} from './thrill-rides.js?v=4';
-import {drawMarket} from './markets.js?v=4';
-import {drawGarden} from './gardens.js?v=4';
+import {drawFair} from './fair-decor.js?v=5';
+import {drawPaving} from './paving.js?v=5';
+import {drawFlat} from './flat-rides.js?v=5';
+import {drawTrack} from './track-rides.js?v=5';
+import {drawThrill} from './thrill-rides.js?v=5';
+import {drawMarket} from './markets.js?v=5';
+import {drawGarden} from './gardens.js?v=5';
 const artworks={fair:drawFair,flat:drawFlat,track:drawTrack,thrill:drawThrill,market:drawMarket,garden:drawGarden};
-import {drawRide} from './rides.js?v=4';
-import {drawWood} from './wood.js?v=4';
-import {drawStone} from './stone.js?v=4';
-import {drawSpooky} from './spooky.js?v=4';
-export {guest} from './guest.js?v=4';
-import {drawCoaster} from './coaster.js?v=4';
-import {drawKiosk} from './kiosk.js?v=4';
+import {drawRide} from './rides.js?v=5';
+import {drawWood} from './wood.js?v=5';
+import {drawStone} from './stone.js?v=5';
+import {drawSpooky} from './spooky.js?v=5';
+export {guest} from './guest.js?v=5';
+import {drawCoaster} from './coaster.js?v=5';
+import {drawKiosk} from './kiosk.js?v=5';
 const {sin,cos,PI,floor,round,abs}=Math;
-export const pt=(i,j)=>[(i-j)*32,(i+j-31)*16];
-export const tile=(x,y)=>[Math.round(x/64+y/32+15.5),Math.round(-x/64+y/32+15.5)];
+import {map,side,pt,tile,land,index} from './grid.js?v=5';
+export {pt,tile,land,index};
 export function rand(n){let a=Math.imul(n^0x91718,0x45d9f3b);a=Math.imul(a^a>>>16,0x45d9f3b);return ((a^a>>>16)>>>0)/4294967296}
-export function land(i,j){
- if(i<1||i>=31||j<1||j>=31)return false;
- const r=(i-15.4)**2/226+(j-14)**2/189;
- return r<1+.053*sin(i*1.7+j*.5)+.09*cos(j*1.4) && !(j>=24&&i>=13&&i<=20) && !((i-24.6)**2/10+(j-21.6)**2/9<1) && !((i-6)**2/6+(j-10)**2/5<1);
-}
-export const index=(i,j)=>i+32*j;
 const poly=(c,col,...ps)=>{c.beginPath();for(let k=0;k<ps.length;k+=2)c.lineTo(ps[k],ps[k+1]);c.closePath();c.fillStyle=col;c.fill()};
 function line(c,col,w,...ps){c.strokeStyle=col;c.lineWidth=w;c.beginPath();for(let k=0;k<ps.length;k+=2)c.lineTo(ps[k],ps[k+1]);c.stroke()}
 function oval(c,col,x,y,w,h=w){c.fillStyle=col;c.beginPath();c.ellipse(x,y,w,h,0,0,PI*2);c.fill()}
@@ -172,18 +166,27 @@ export function drawThing(c,id,t,n,rot,defs){
  c.drawImage(sprites.get(key),-36,-100,72,120)
 }
 const dirs=[[0,-1],[1,0],[0,1],[-1,0]],sides=[[-32,0],[0,-16],[32,0],[0,16]];
-export function terrain(map,defs,grid){
- let a=document.createElement('canvas');a.width=3180;a.height=1728;let c=a.getContext('2d',{alpha:false});c.scale(1.5,1.5);c.translate(1060,576);
- c.fillStyle='#42bacc';c.fillRect(-1060,-576,2120,1152);
- const g=c.createRadialGradient(0,-40,220,0,-40,906);g.addColorStop(0,'#80ead5');g.addColorStop(.52,'#55d4d5');g.addColorStop(.80,'#42bacc');g.addColorStop(1,'#42bacc');c.fillStyle=g;c.fillRect(-1060,-576,2120,1152);
- for(let k=0;k<7000;k++){
-  let x=rand(k+34)*2120-1060,y=rand(89280+k)*1152-576;
+export function terrain(anchors,defs,grid,a=document.createElement('canvas')){
+ const w=side*64+72,h=side*32+128,scale=Math.min(1.55,3890/w);
+ if(a.width!==Math.ceil(w*scale))a.width=Math.ceil(w*scale);if(a.height!==Math.ceil(h*scale))a.height=Math.ceil(h*scale);
+ a.worldW=w;a.worldH=h;
+ const c=a.getContext('2d',{alpha:false});c.setTransform(a.width/w,0,0,a.height/h,0,0);c.translate(w/2,h/2);
+ const g=c.createRadialGradient(0,-40,side*6.5,0,-40,side*29);
+ g.addColorStop(0,'#8eebd9');g.addColorStop(.51,map.water);g.addColorStop(.86,'#42bacc');g.addColorStop(1,'#42bacc');c.fillStyle=g;c.fillRect(-w/2,-h/2,w,h);
+ for(let k=0;k<side*side*6;k++){
+  let x=(rand(k+34)-.5)*w,y=(rand(89280+k)-.5)*h;
   rect(c,['#e2ffff6b','#e2fff932','#189eaf38','#e1ffff3a'][k%4],x,y,1+rand(k)*12,1.4);if(k%7===0)rect(c,'#ddffff8e',x+7,y-2.5,8,1.2)
  }
- for(let i=1;i<31;i++)for(let j=1;j<31;j++)if(land(i,j)){
+ // Fade the edge of the cached sea into the water outside the map.
+ for(const [x,y] of [[w,0],[0,h]]){
+  const g=c.createLinearGradient(-x/2,-y/2,x/2,y/2);
+  g.addColorStop(0,'#42bacc');g.addColorStop(.13,'#42bacc00');g.addColorStop(.87,'#42bacc00');g.addColorStop(1,'#42bacc');
+  c.fillStyle=g;c.fillRect(-w/2,-h/2,w,h)
+ }
+ for(let i=1;i<side-1;i++)for(let j=1;j<side-1;j++)if(land(i,j)){
   const [x,y]=pt(i,j);diamond(c,x,y+16,'#a0f3d7',1.45);diamond(c,x,y+14,'#e1f6d9',1.16)
  }
- for(let i=1;i<31;i++)for(let j=1;j<31;j++)if(land(i,j)){
+ for(let i=1;i<side-1;i++)for(let j=1;j<side-1;j++)if(land(i,j)){
   let [x,y]=pt(i,j),p=index(i,j),z=p*64;const r=()=>rand(++z);
   const edge=!land(i+1,j)||!land(i,j+1);
   if(edge){
@@ -195,7 +198,8 @@ export function terrain(map,defs,grid){
    }
   }
   let f=floor(4+sin(i*1.6+j)*1.5+sin(j*.87)*1.3+r()*1.7);
-  let grass='rgb('+(127+4*f)+','+(184+3*f)+','+(52+3*f)+')';
+  const [red,green,blue]=map.grass;
+  let grass='rgb('+(red+4*(f-4))+','+(green+3*(f-4))+','+(blue+3*(f-4))+')';
   diamond(c,x,y,grass,1.04);
   for(let n=0;n<18;n++){
    const dx=(r()-.5)*29,dy=(r()-.5)*29,u=x+dx-dy,v=y+(dx+dy)/2;
@@ -206,13 +210,13 @@ export function terrain(map,defs,grid){
    }
   }
  }
- for(const b of map.values())if(b.id==='path'||b.id==='gate'){
+ for(const b of anchors.values())if(b.id==='path'||b.id==='gate'){
   const {x:i,y:j}=b,[x,y]=pt(i,j);
-  drawPaving(c,b.id==='path'&&b.surface||'stone',x,y,index(i,j),dirs.map(([di,dj])=>!['path','gate'].includes(map.get(index(i+di,j+dj))?.id)));
+  drawPaving(c,b.id==='path'&&b.surface||'stone',x,y,index(i,j),dirs.map(([di,dj])=>!['path','gate'].includes(anchors.get(index(i+di,j+dj))?.id)));
  }
  pier(c);
- if(grid)for(let i=1;i<31;i++)for(let j=1;j<31;j++)if(land(i,j))diamond(c,...pt(i,j),'#ffffff05',1,'#445d463d',1);
- for(const b of map.values()){
+ if(grid)for(let i=1;i<side-1;i++)for(let j=1;j<side-1;j++)if(land(i,j))diamond(c,...pt(i,j),'#ffffff05',1,'#445d463d',1);
+ for(const b of anchors.values()){
   if(b.id==='path')continue;const s=defs[b.id].size-1,[x,y]=pt(b.x+s/2,b.y+s/2);
   const w=b.id==='coaster'?110:s>0?32+s*10:b.id==='lamp'?5:16;
   if(defs[b.id].family)continue;
@@ -223,7 +227,7 @@ export function terrain(map,defs,grid){
 }
 // Riverside landing aligned with the entrance.
 export function pier(c){
- c.save();c.translate(...pt(15,23));
+ c.save();c.translate(...pt(...map.gate));
  const deck=(x,y)=>[(x-y)*32,(x+y)*16];
  const plank=(x,y,a,b,k,h=0)=>{const p=[deck(x,y),deck(a,y),deck(a,b),deck(x,b)];poly(c,k,...p.flatMap(([i,j])=>[i,j+h]))};
  plank(-.54,.48,.54,2.75,'#358f8da6',12);
@@ -241,7 +245,8 @@ export function pier(c){
  c.restore()
 }
 export function boat(c,t){
- c.save();c.translate(-371+Math.sin(t*.12)*35,217-Math.sin(t*.12)*12+Math.cos(t*2)*1.4);
+ const [x,y]=pt(...map.gate);
+ c.save();c.translate(x-115+Math.sin(t*.12)*31,y+105-Math.sin(t*.12)*12+Math.cos(t*2)*1.4);
  oval(c,'#387f896b',3,3,31,9);
  line(c,'#e9ffff',2,-37,-2,-23,6,1,9,25,2,37,-3);
  poly(c,'#34516a',-29,-8,26,-7,31,-1,14,5,-10,6,-25,2);

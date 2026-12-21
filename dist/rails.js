@@ -1,5 +1,5 @@
 // Original Pinewater Park track geometry and ride simulation. GPL-3.0-only
-import {index,land} from './art.js?v=4';
+import {index,land} from './art.js?v=5';
 export const dirs=[[1,0],[0,1],[-1,0],[0,-1]];
 export const pieces={
  flat:['Straight','Droit',75],left:['Left','Gauche',110],right:['Right','Droite',110],

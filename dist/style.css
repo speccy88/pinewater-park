@@ -336,3 +336,104 @@ button.designbtn:enabled:hover,.paverhead .allitems.renew,.paverhead .allitems.r
  .designing #drawer .studio .railparts button{font-size:12px}
  .studio .railparts button[data-act="rail:boost"] span{font-size:11px}
 }
+/* Map selection */
+dialog.chooser{width:min(976px,calc(100vw - var(--l) - var(--r)));height:min(840px,calc(100dvh - var(--t) - var(--b) - 14px));max-height:none;overflow:hidden}
+dialog.chooser[open]{display:flex;flex-direction:column}
+dialog.chooser header{border:0;padding:10px 13px 6px 20px;flex:none}
+.chooser header h2{margin-right:auto}
+.chooser .openparks{width:44px;height:44px;padding:0;background:#e8efe3;color:#14675d}
+.chooser .content{padding:0;gap:0;overflow:hidden;min-height:0;flex:auto}
+.parkfilters{display:flex;gap:16px;align-items:center;justify-content:space-between;padding:7px 17px 13px;border-bottom:2px solid #e5e5d6}
+.parkmodes,.parksizes{display:flex;gap:4px;min-width:0}
+.parkmodes{padding:4px;border-radius:14px;background:#eeeede;flex:1;max-width:454px}
+.parkfilters button{font-size:15px;font-weight:850;min-height:43px;white-space:nowrap;gap:5px;padding:0 10px;flex:1 1 auto}
+.parkfilters button span{font-size:13px;font-weight:800;opacity:.88}
+.parksizes button{color:#465c5a}
+.parksizes .on,.parksizes button.on:hover{background:#d8efe2;color:#0e5a53;box-shadow:inset 0 0 0 2px #439584}
+.chooser .content #parkList{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;min-height:0;flex:1;padding:15px 17px 20px;scroll-padding-top:15px}
+.parkgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}
+.parkgrid button.parkcard{background:#fffef6;padding:0;border-radius:16px;border:1.5px solid #c8d5c3;border-bottom-width:3px;overflow:hidden;display:flex;flex-direction:column;gap:0;align-items:stretch;justify-content:flex-start;text-align:left;color:var(--ink)}
+.parkgrid button.parkcard:hover,.parkgrid button.parkcard:focus-visible{border-color:#208678;background:#ecf6ed}
+.postcard{display:block;position:relative;overflow:hidden;background:#64d0c5}
+.postcard canvas{width:100%;height:auto;aspect-ratio:2;display:block;pointer-events:none}
+.carddims,.bestmedal{position:absolute;top:8px;left:8px;border-radius:8px;padding:4px 8px;line-height:1.2;font-size:13px;font-weight:900;background:#193b3ded;color:white}
+.bestmedal{left:auto;right:8px;color:#554119;background:#ffe49b;display:inline-flex;align-items:center;gap:3px}
+.cardtext{display:flex;flex-direction:column;gap:3px;padding:11px 13px;line-height:1.16;flex:auto}
+.cardtext>b{font-size:18px;font-weight:950;overflow-wrap:anywhere}
+.cardtext>span{font-size:14px;color:#4a605e;font-weight:700}
+.cardtext>strong{display:flex;align-items:center;justify-content:space-between;color:#09675e;font-size:15px;font-weight:880;padding-top:4px;margin-top:auto}
+dialog.brief{width:min(824px,calc(100vw - var(--l) - var(--r)))}
+dialog.brief .content{padding-bottom:0}
+.parkbrief{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px}
+.parkview,.parkdesc{min-width:0;display:flex;flex-direction:column;gap:10px}
+.parkview .postcard{border-radius:14px}
+.parkview h3{text-align:center;font-size:16px;line-height:1.2}
+.parkfacts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;background:#e9f2e6;padding:10px 3px;border-radius:12px}
+.parkfacts span{text-align:center;min-width:0;font-size:13px;color:#45625b}
+.parkfacts span+span{border-left:1px solid #c9d9c9}
+.parkfacts b{font-size:16px;color:#163b38;font-weight:900;display:block}
+.parkdesc>strong{color:#0a695e;font-size:16px;font-weight:900}
+.parkdesc p{line-height:1.35}
+.parkdesc small{color:#4a5c5a}
+.parkdesc .table{background:#f2f0e3;border-radius:12px;font-size:14px;padding:11px;line-height:1.2}
+.parkconfirm{display:flex;gap:8px;position:sticky;bottom:0;background:var(--paper);border-top:2px solid #e7e4d6;padding:11px 0 15px;z-index:1}
+.parkconfirm .primary{flex:1}
+.parkconfirm button{min-height:47px}
+#zoom [data-act="mapview"]{color:#16685e}
+.mapview #zoom [data-act="mapview"]{background:var(--teal);color:white}
+.mapview #screen{cursor:zoom-in}
+body.building #zoom [data-act="mapview"],body.building #zoom [data-act="mapview"]+.split{display:none}
+@media(max-width:900px){
+ .parkgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ .parkfilters{gap:8px;padding:4px 12px 10px}
+ .parkfilters button{font-size:14px;padding:0 7px;min-height:42px}
+ .parkmodes,.parksizes{gap:2px}
+ .parkfilters button span{font-size:12px}
+ .chooser .content #parkList{padding:12px}
+}
+@media(max-width:790px){
+ .parkfilters{flex-direction:column;align-items:stretch;gap:4px}
+ .parkmodes{max-width:none}
+ .parksizes button{flex:1 1 25%;min-height:38px}
+ .parkbrief{grid-template-columns:1fr;gap:12px}
+ dialog.brief{width:min(506px,calc(100vw - var(--l) - var(--r)))}
+}
+@media(max-width:555px){
+ dialog.chooser{width:calc(100vw - 18px);height:calc(100dvh - var(--t) - var(--b) - 6px);border-radius:18px}
+ dialog.chooser header{padding:5px 8px 3px 14px;gap:8px}
+ .parkfilters{padding:3px 9px 7px}
+ .parkfilters button{padding:0 4px;font-size:14px}
+ .parkmodes{gap:2px;padding:3px}
+ .parkmodes button{gap:4px}
+ .parkgrid{grid-template-columns:1fr;gap:12px}
+ .parkcard .postcard canvas{height:auto}
+ .cardtext{padding:10px 12px;gap:3px}
+ .cardtext>strong{padding-top:2px}
+ .chooser .content #parkList{padding:10px}
+ .parkfacts span{font-size:12px}
+ .parkfacts b{font-size:14px}
+ .parkview h3{font-size:15px}
+ .parkconfirm{padding:9px 0}
+ .parkconfirm button{font-size:15px}
+}
+@media(max-width:379px){
+ .parkmodes button span{display:none}
+ .parkfilters button{font-size:13px;padding:0 3px}
+ .parkfacts span{font-size:11px}
+ .parkfacts b{font-size:13px}
+ .parkconfirm button{font-size:14px;padding:0 4px}
+}
+@media(max-height:525px) and (min-width:620px){
+ dialog.chooser header{padding:3px 9px 0 13px}
+ .parkfilters{flex-flow:row nowrap;padding:3px 10px 6px}
+ .parkmodes{max-width:50%}
+ .parkfilters button{min-height:36px;padding:0 6px;gap:3px;font-size:13px}
+ .parkmodes button span{display:none}
+ .parkgrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+ .cardtext{padding:7px 9px}
+ .cardtext>b{font-size:16px}
+ dialog.brief{width:min(835px,calc(100vw - var(--l) - var(--r)))}
+ .parkbrief{grid-template-columns:minmax(0,1fr) minmax(0,1.05fr)}
+ .parkconfirm{padding:6px 0}
+ .parkconfirm button{min-height:41px}
+}

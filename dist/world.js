@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {built,checkDesign,types,limit} from './rails.js?v=4';
-import {surfaces} from './paths.js?v=4';
-import {normalize,plan,scenarios} from './strategy.js?v=4';
-import {expand} from './expansion.js?v=4';
-import {land,index,rand} from './art.js?v=4';
+import {built,checkDesign,types,limit} from './rails.js?v=5';
+import {surfaces} from './paths.js?v=5';
+import {normalize,plan,scenarios} from './strategy.js?v=5';
+import {expand} from './expansion.js?v=5';
+import {land,index,rand} from './art.js?v=5';
 
+import {map,side,onMap} from './grid.js?v=5';
+import {layoutPark} from './layouts.js?v=5';
+import {buildScenario} from './missions.js?v=5';
 export const groups={rides:['Rides','Manèges'],shops:['Shops','Kiosques'],path:['Paths','Allées'],nature:['Nature','Nature'],decor:['Scenery','Décors'],remove:['Remove','Retirer']};
 export function catalog(){
  const d=Object.create(null);
@@ -57,7 +60,8 @@ export function eachTile(b,defs,cb){
  if(b.id==='customrail'){for(const hits of built(b).occ.values())cb(hits[0].x,hits[0].y);return}
  const n=defs[b.id].size;for(let i=b.x;i<b.x+n;i++)for(let j=b.y;j<b.y+n;j++)cb(i,j);
 }
-export function initial(defs,blank=false){
+export function initial(defs,blank=false){return onMap(0,()=>legacyPark(defs,blank))}
+function legacyPark(defs,blank){
  const objects=[],used=new Set();
  function put(id,x,y,rot=0,wild=false){
   let ok=true;const b=entry(id,x,y,defs,rot,wild);
@@ -91,19 +95,22 @@ export function initial(defs,blank=false){
 }
 export function validate(raw,defs){
  const v=typeof raw==='string'?JSON.parse(raw):raw;
+ return onMap(v?.map,()=>validateActive(v,defs))
+}
+function validateActive(v,defs){
  const num=(n,min=0,max=1e10)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
- if(!v||v.format!=='pinewater-1'||!Array.isArray(v.objects)||v.objects.length>1024||typeof v.name!=='string'||!v.name.trim()||v.name.length>34||!num(v.cash,-1e10)||!num(v.ticks)||!num(v.visitors,0,480)||!num(v.goals,0,4)||!num(v.admitted)||!num(v.profit,-1e10)||!num(v.last,-1e10)||!num(v.seed,-2147483648,2147483647))throw Error();
+ if(!v||v.format!=='pinewater-1'||!Array.isArray(v.objects)||v.objects.length>side*side||typeof v.name!=='string'||!v.name.trim()||v.name.length>34||!num(v.cash,-1e10)||!num(v.ticks)||!num(v.visitors,0,480)||!num(v.goals,0,4)||!num(v.admitted)||!num(v.profit,-1e10)||!num(v.last,-1e10)||!num(v.seed,-2147483648,2147483647))throw Error();
  // Legacy artwork is discarded without decoding. Preserve occupied cells and rotations.
  delete v.custom;
- if(v.draft){const d=v.draft;if(!num(d.x,0,31)||!num(d.y,0,31)||!num(d.rot,0,3)||!num(d.color,0,3)||!Array.isArray(d.rails)||d.rails.length>limit||d.rails.some(k=>!types.includes(k))||typeof d.station!=='boolean'||d.station&&d.rails.length)delete v.draft}
+ if(v.draft){const d=v.draft;if(!num(d.x,0,side-1)||!num(d.y,0,side-1)||!num(d.rot,0,3)||!num(d.color,0,3)||!Array.isArray(d.rails)||d.rails.length>limit||d.rails.some(k=>!types.includes(k))||typeof d.station!=='boolean'||d.station&&d.rails.length)delete v.draft}
  for(const b of v.objects)if(b?.id==='custom')b.id='tbr1';
  const safe=defs;
  let gates=0,used=new Set();
  for(const b of v.objects){
-  if(!b||typeof b.id!=='string'||!safe[b.id]||!num(b.x,0,31)||!num(b.y,0,31)||!num(b.rot,0,3)||typeof b.wild!=='boolean')throw Error();
+  if(!b||typeof b.id!=='string'||!safe[b.id]||!num(b.x,0,side-1)||!num(b.y,0,side-1)||!num(b.rot,0,3)||typeof b.wild!=='boolean')throw Error();
   if(b.id==='path'&&b.surface!==undefined&&(typeof b.surface!=='string'||!Object.hasOwn(surfaces,b.surface)))throw Error('Unknown paving');
   if(b.id==='customrail'){checkDesign(b);if(b.title!==undefined&&(typeof b.title!=='string'||b.title.length>30))throw Error('Ride name')}
-  if(b.id==='gate'){if(b.x!==15||b.y!==23)throw Error();gates++}
+  if(b.id==='gate'){if(b.x!==map.gate[0]||b.y!==map.gate[1])throw Error();gates++}
   if(safe[b.id].price&&(!num(b.price,1,30)||!num(b.riders)||!num(b.revenue)||typeof b.open!=='boolean'))throw Error();
   eachTile(b,safe,(i,j)=>{if(!land(i,j)||used.has(index(i,j)))throw Error();used.add(index(i,j))});
  }
@@ -112,14 +119,21 @@ export function validate(raw,defs){
   if(!Array.isArray(v.walk)||v.walk.length!==v.visitors*8)throw Error();
   for(let i=0;i<v.walk.length;i+=8){
    const [p,q,f,t,r,s,h,w]=v.walk.slice(i,i+8);
-   if(!num(p,0,1023)||!num(q,0,1023)||!num(f,0,1023)||!num(t,-1,1023)||!num(r,0,6)||!num(s,0,2)||!num(h,0,200)||!num(w,0,4095))throw Error()
+   if(!num(p,0,side*side-1)||!num(q,0,side*side-1)||!num(f,0,1023)||!num(t,-1,side*side-1)||!num(r,0,6)||!num(s,0,2)||!num(h,0,200)||!num(w,0,4095))throw Error()
   }
  }
+ const target=v.plan?.scenario;
+ if(target&&(target<=3?map.id!==0:map.id!==target-3))throw Error('Scenario and map differ');
  return normalize(v,defs);
 }
 
 // Each scenario has a playable layout and different starting constraints.
 export function scenario(defs,id,lang='en'){
+ if(!Number.isInteger(id)||id<1||id>=scenarios.length)throw Error('Unknown scenario');
+ if(id<=3)return onMap(0,()=>legacyScenario(defs,id,lang));
+ return onMap(id-3,()=>validate(buildScenario(id,lang,defs,newPark,plan,scenarios),defs))
+}
+function legacyScenario(defs,id,lang){
  const s=initial(defs,id!==2);
  s.name=scenarios[id][lang==='fr'?1:0];s.cash=scenarios[id][3];
  if(id===2){
@@ -150,4 +164,52 @@ export function scenario(defs,id,lang='en'){
  }
  s.plan=plan(s,id);
  return validate(s,defs)
+}
+
+// Free play uses exactly the same coastline as its matching scenario. The
+// park generator does not advance the active game or consume its random seed.
+export function newPark(defs,id,kind,lang='fr'){
+ if(!['built','empty'].includes(kind))throw Error('Unknown start');
+ const empty=kind==='empty';
+ return onMap(id,()=>{
+  if(!id){
+   const s=legacyPark(defs,empty);s.map=0;
+   return validate(s,defs)
+  }
+  const [gx,gy]=map.gate;
+  const objects=[],used=new Set(),open=new Set();
+  const add=(type,x,y,rot=0,wild=false,surface)=>{
+   const b=entry(type,x,y,defs,rot,wild);
+   if(type==='path')b.surface=surface||map.surface;
+   eachTile(b,defs,(i,j)=>{
+    const k=index(i,j);
+    if(used.has(k)||!land(i,j))throw Error('Invalid start '+id+' '+type+' '+i+' '+j);
+    used.add(k)
+   });
+   objects.push(b)
+  };
+  if(empty){
+   add('gate',gx,gy);
+   for(let step=1;step<=3;step++)add('path',gx,gy-step)
+  }else for(const b of layoutPark(id,defs))add(b.id,b.x,b.y,b.rot||0,false,b.surface);
+  for(const b of objects)if(b.id==='path'){
+   for(const [a,d] of [[1,0],[-1,0],[0,1],[0,-1]])open.add(index(b.x+a,b.y+d))
+  }
+  const salt=id*3907;
+  for(let y=1;y<side-1;y++)for(let x=1;x<side-1;x++){
+   const k=index(x,y);
+   if(!land(x,y)||used.has(k)||open.has(k)||empty&&Math.hypot(x-gx,y-gy+4)<5)continue;
+   const grove=Math.cos((x+id)*.61)+Math.sin(y*.63-id)+Math.cos((x+y)*.37);
+   const fraction=(map.theme==='forest'?.26:map.theme==='desert'?.095:.165)+.11*grove;
+   if(rand(k+salt)>fraction)continue;
+   const tree=map.trees[Math.floor(rand(k+salt*3)*map.trees.length)];
+   if(defs[tree].size===1)add(tree,x,y,0,true)
+  }
+  const rides=objects.filter(b=>defs[b.id].group==='rides').length;
+  const cash=empty?({20:17000,32:26000,48:42000})[side]:({20:9500,32:15500,48:22500})[side];
+  const s={format:'pinewater-1',map:id,name:map[lang],cash,ticks:0,admitted:0,profit:0,last:0,objects,visitors:rides*15,seed:71611+salt,goals:0};
+  s.plan=plan(s);
+  if(!empty)s.plan.staff=[Math.ceil(rides/4),Math.ceil(rides/5),rides>=6?1:0];
+  return validate(s,defs)
+ })
 }
