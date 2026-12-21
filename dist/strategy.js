@@ -1,5 +1,5 @@
 // Pinewater Park • SPDX-License-Identifier: GPL-3.0-only
-import {projects} from './expansion.js?v=3';
+import {projects} from './expansion.js?v=4';
 export const DAY=800;
 export const scenarios=[
  ['Free play','Jeu libre',0,0],

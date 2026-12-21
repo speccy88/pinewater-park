@@ -1,13 +1,17 @@
 // Pinewater Park, 2026. SPDX-License-Identifier: GPL-3.0-only
-import {pt,tile,index,land,boat,terrain,diamond,drawThing,guest,rand} from './art.js?v=3';
-import {projects,segments} from './expansion.js?v=3';
-import {day,scenarios,weather,weatherNames,roster,budgets,repairCost,upgradeCost,capacity,stopped,upkeep,eligible,ready,weekly,operating,census,effects,scenarioGoals,chapterNames,challenges,chapter} from './strategy.js?v=3';
-import {initial,catalog,eachTile,groups,validate,scenario} from './world.js?v=3';
+import {pt,tile,index,land,boat,terrain,diamond,drawThing,guest,rand} from './art.js?v=4';
+import {drawPaving} from './paving.js?v=4';
+import {surfaceCost,surfaces} from './paths.js?v=4';
+import {seedTrack,types,pieces,dirs,context,joinTrack,layout,rideStats,details,nextPart,built,checkDesign,stationPrice,maxRise} from './rails.js?v=4';
+import {enqueueTrack,paintRailItem,drawEditing,hitRail,project,railPreview,railColors} from './rail-view.js?v=4';
+import {projects,segments} from './expansion.js?v=4';
+import {day,scenarios,weather,weatherNames,roster,budgets,repairCost,upgradeCost,capacity,stopped,upkeep,eligible,ready,weekly,operating,census,effects,scenarioGoals,chapterNames,challenges,chapter} from './strategy.js?v=4';
+import {initial,catalog,eachTile,groups,validate,scenario} from './world.js?v=4';
 
-import {simulation,DAY} from './sim.js?v=3';
-import {hasAccess,routeToGate,pathPlan,checkPlacement,shiftCell,drawPlacement,anchor} from './placement.js?v=3';
-import {icon} from './icons.js?v=3';
-import {audio,tracks} from './sound.js?v=3';
+import {simulation,DAY} from './sim.js?v=4';
+import {hasAccess,routeToGate,pathPlan,checkPlacement,shiftCell,drawPlacement,anchor} from './placement.js?v=4';
+import {icon} from './icons.js?v=4';
+import {audio,tracks} from './sound.js?v=4';
 const $=s=>document.querySelector(s), el=id=>document.getElementById(id);
 const canvas=$('#screen'),ctx=canvas.getContext('2d',{alpha:false}),modal=$('#modal'),drawer=$('#drawer');
 const {min,max,abs,round,floor,hypot}=Math;
@@ -22,14 +26,14 @@ const sq=(id,i,label,cls='sq')=>button(id,icon(i),label,cls);
 const row=(id,i,title)=>button(id,icon(i)+title+icon('chevron-right',17),'','rowbtn');
 const split='<div class="split"></div>',rule='<div class="rule"></div>';
 let sim,E,s,defs,ground,delay=0,age=0,prev=0,speed=1,mode='',tool='',turn=0,hover=null,confirmCell=null,hit=[],selected=null,undo=[],tim,initialized=false,saveBlocked=false;
-let pathStart=null,autoRoute=null;
+let pathStart=null,autoRoute=null,surface='stone',reface=false,editor=null;
 let W=0,H=0,D=1,cam={x:0,y:0,k:1},dirty=true,slug='',t0=0;
 function note(msg,error=false){
  clearTimeout(tim);$('#toast').textContent=msg;tim=setTimeout(()=>$('#toast').textContent='',3100);
  if(error)audio.effect('error');
 }
 function load(v){
- sim.load(v);s=sim.state;pathStart=autoRoute=null;undo=[];mode=tool='';hover=confirmCell=null;ground=null;age=s.ticks/8;delay=0;speed=1;dirty=true;
+ sim.load(v);s=sim.state;reface=false;pathStart=autoRoute=null;undo=[];mode=tool='';hover=confirmCell=null;ground=null;age=s.ticks/8;delay=0;speed=1;dirty=true;
 }
 function save(k=key,explicit=false){
  if(saveBlocked&&!explicit)return false;
@@ -41,10 +45,11 @@ function center(){
 }
 function resize(){
  W=innerWidth;H=innerHeight;D=min(devicePixelRatio||1,2,Math.sqrt(4400000/W/H));canvas.width=round(W*D);canvas.height=round(H*D);
- if(!initialized)center();else if(confirmCell)requestAnimationFrame(revealPreview);dirty=true
+ if(!initialized)center();else if(editor)requestAnimationFrame(()=>frameTrack(true));else if(confirmCell)requestAnimationFrame(revealPreview);dirty=true
 }
 function local(x,y){return [(x-W/2)/cam.k+cam.x,(y-H/2)/cam.k+cam.y]}
 function limit(){
+ if(editor){cam.x=clamp(cam.x,-1150,1150);cam.y=clamp(cam.y,-930,880);dirty=true;return}
  const i=cam.x/64+cam.y/32+15.5,j=-cam.x/64+cam.y/32+15.5;
  [cam.x,cam.y]=pt(clamp(i,2,29),clamp(j,2,29));dirty=true;
 }
@@ -76,6 +81,7 @@ function hud(){
 }
 function preview(el,id){
  const c=el.getContext('2d');el.width=240;el.height=210;c.scale(1.5,1.5);
+ if(id==='customrail'){c.translate(80,111);c.scale(1.55,1.55);railPreview(c,selected?.color||0);return}
  const box=defs[id].box;
  if(box){
   const [rx,h,bt]=box,scale=min(75/rx,129/(h+bt),3);
@@ -106,11 +112,11 @@ function syncPlacement(){
  if(!confirmCell||!el('placeBtn'))return;
  const panel=drawer.querySelector('.placement'),p=check(...confirmCell),bad=Boolean(p.error),count=p.blocked.length;
  if(p.parts){
-  el('placeBtn').textContent=tr('Place','Placer')+' · '+money(p.fee);
-  panel.querySelector('.place-title').textContent=tr('Path','Allée')+' · '+p.parts.length+tr(p.parts.length===1?' tile':' tiles',p.parts.length===1?' case':' cases');
+  el('placeBtn').textContent=(reface?tr('Repave','Rénover'):tr('Place','Placer'))+' · '+money(p.fee);
+  panel.querySelector('.place-title').textContent=tr(...surfaces[surface])+' · '+p.parts.length+tr(p.parts.length===1?' tile':' tiles',p.parts.length===1?' case':' cases');
  }
  const isolated=!bad&&defs[tool].price&&!hasAccess(sim,p.b,defs);
- const label=isolated?tr('Needs a path','Allée requise'):p.error==='start'?tr('Choose end tile','Choisir la fin'):p.error==='outside'?tr('Outside park','Hors terrain'):p.error==='funds'?tr('Not enough cash','Fonds insuffisants'):p.error==='occupied'?
+ const label=p.parts&&reface&&p.error==='occupied'?tr('Paths only','Allées seulement'):p.parts&&reface&&p.error==='start'?tr('Same paving','Déjà posé'):isolated?tr('Needs a path','Allée requise'):p.error==='start'?tr('Choose end tile','Choisir la fin'):p.error==='outside'?tr('Outside park','Hors terrain'):p.error==='funds'?tr('Not enough cash','Fonds insuffisants'):p.error==='occupied'?
   (count===1?tr('1 blocked tile','1 case bloquée'):tr(count+' blocked tiles',count+' cases bloquées')):p.parts&&p.parts.length===1?tr('Tap to extend','Touchez pour prolonger'):tr('Ready to build','Terrain libre');
  const status=panel.querySelector('.place-status');
  if(status.textContent!==label){status.innerHTML=icon(bad?'x':isolated?'info':'check',16)+'<span>'+label+'</span>';dirty=true}
@@ -147,6 +153,7 @@ function nudge(dir){autoRoute=null;if(confirmCell)pin(shiftCell(confirmCell,dir)
 function unpin(){autoRoute=pathStart=confirmCell=hover=null;buildUI()}
 
 function buildUI(){
+ if(editor){renderDesign();return}
  canvas.classList.toggle('build',!!mode);document.body.classList.toggle('building',!!mode);
  for(const b of document.querySelectorAll('#dock button')){let on=b.dataset.act==='mode:'+mode;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)}
  const close=sq('clear','x',tr('Done','Terminer'),'tool'),back=sq('undo','undo-2',tr('Undo','Annuler la modification'),'tool');
@@ -156,33 +163,35 @@ function buildUI(){
  if(confirmCell)html=placementPanel();
  else if(mode){
   const d=defs[tool],line=mode==='remove'?tr('Tap an object to remove it.','Touchez un objet à retirer.'):mode==='path'?tr('Tap start, then end','Touchez le début, puis la fin')+' · '+money(d.cost):'';
-  if(line)html='<div class="panel prompt"><span>'+line+'</span>'+back+close+'</div>';
+  if(mode==='path')html=pavingPanel(back,close);
+  else if(line)html='<div class="panel prompt"><span>'+line+'</span>'+back+close+'</div>';
   else{
-   let list=Object.values(defs).filter(a=>a.group===mode);
+   let list=Object.values(defs).filter(a=>a.group===mode&&a.id!=='customrail');
    const hint=esc(d[lang])+' · '+d.size+' × '+d.size;
-   html='<div class="shelfhead">'+button('catalog',icon('grid',16)+tr('All','Tout voir')+' ('+list.length+')','','allitems')+'<div class="hint">'+hint+'</div></div><div class="panel sub"><div class="shelf">'+list.map(a=>{
+   html='<div class="shelfhead">'+button('catalog',icon('grid',16)+tr('All','Tout voir')+' ('+list.length+')','','allitems')+(mode==='rides'?designButton():'<div class="hint">'+hint+'</div>')+'</div><div class="panel sub"><div class="shelf">'+list.map(a=>{
     const locked=!eligible(s,a.id);
     return button(locked?'study:'+a.segment:'pick:'+a.id,'<canvas data-pic="'+a.id+'"></canvas>'+esc(a[lang])+'<span>'+(locked?icon('lock',13)+tr('Research','Recherche'):money(a.cost))+'</span>','',locked?'locked':tool===a.id?'on':'')
    }).join('')+'</div><div class="tools">'+back+close+'</div></div>';
   }
  }
- drawer.innerHTML=html;drawer.querySelectorAll('[data-pic]').forEach(e=>preview(e,e.dataset.pic));
+ drawer.innerHTML=html;if(mode==='path')paveThumbs();drawer.querySelectorAll('[data-pic]').forEach(e=>preview(e,e.dataset.pic));
  if(drawer.querySelector('.shelf'))drawer.querySelector('.shelf').scrollLeft=savedShelf;
  if(confirmCell)syncPlacement();
  const u=$('[data-act=undo]');if(u)u.disabled=!undo.length;
  dirty=true;
 }
 function choose(g,id){
- pathStart=autoRoute=null;if(!id)savedShelf=0;
+ pathStart=autoRoute=null;if(!id)savedShelf=0;if(g!=='path')reface=false;
  if(!!mode!==!!g)ground=null;mode=g;tool=id||Object.values(defs).find(a=>a.group===g)?.id||'';turn=tool==='smskull'?2:0;confirmCell=hover=null;buildUI();
  if(drawer.querySelector('.shelf')&&!id)drawer.querySelector('.shelf').scrollLeft=0;
 }
 function check(x,y){
  if(mode==='remove'){
   const b=land(x,y)?sim.cells.get(index(x,y)):null;
-  return {b,fee:b&&!b.wild?-floor(defs[b.id].cost*.5):0,error:!b||b.id==='gate'?tr('Select a removable item.','Choisissez un objet à retirer.'):''}
+  return {b,fee:b&&!b.wild?-floor((b.id==='path'?surfaceCost(b.surface||'stone'):details(b,defs[b.id]).cost)*.5):0,error:!b||b.id==='gate'?tr('Select a removable item.','Choisissez un objet à retirer.'):''}
  }
- if(mode==='path'&&pathStart)return pathPlan(sim,defs,pathStart,[x,y],turn,autoRoute);
+ if(mode==='path'&&pathStart)return pathPlan(sim,defs,pathStart,[x,y],turn,autoRoute,surface,reface);
+ if(mode==='path')return pathPlan(sim,defs,[x,y],[x,y],turn,null,surface,reface);
  return checkPlacement(sim,defs,tool,x,y,turn)
 }
 function edit(x,y){
@@ -221,6 +230,10 @@ function paint(){
  }
  if(visible(-371,217))boat(c,t);
  for(const b of s.objects){
+  if(b===editor?.old)continue;
+  if(b.id==='customrail'){
+   const q=built(b);enqueueTrack(list,q,t,!stopped(b)&&b.linked,b.linked&&b.open);continue
+  }
   if(b.id==='path')continue;const extent=(defs[b.id].size-1)/2,[x,y]=pt(b.x+extent,b.y+extent);
   if(!visible(x,y,195,218))continue;
   list.push({x,y,z:y,b})
@@ -234,12 +247,21 @@ function paint(){
   if(visible(x,y))list.push({x,y,z:y,v,dx:dx-dy,dy:dx+dy});
  }
  list.sort((a,b)=>a.z-b.z);
- const h=confirmCell||hover,ghost=mode&&h?check(...h):null;
+ const h=confirmCell||hover,ghost=!editor&&mode&&h?check(...h):null;
  if(ghost?.b&&mode==='remove')eachTile(ghost.b,defs,(i,j)=>diamond(c,...pt(i,j),'#ff644d95',1,'white',1.5));
  for(const o of list){
   c.save();c.translate(o.x,o.y);
-  if(o.b){
+  if(o.rail){
+   if(editor)c.globalAlpha=.5;
+   if(ghost?.b===o.rail&&mode==='remove')c.globalAlpha=.56;
+   paintRailItem(c,o,t);
+   if(o.platform===2&&(stopped(o.rail)||!o.rail.linked)){
+    c.fillStyle='#b43827';c.beginPath();c.arc(0,-73,11,0,Math.PI*2);c.fill();
+    c.fillStyle='white';c.font='900 15px Nunito';c.textAlign='center';c.fillText(o.rail.wear>=100?'×':!o.rail.open?'Ⅱ':'!',0,-68)
+   }
+  }else if(o.b){
    const b=o.b;
+   if(editor)c.globalAlpha=b.wild?.16:.58;
    if(ghost?.wild?.has(b))c.globalAlpha=.29;
    if(ghost?.b===b&&mode==='remove')c.globalAlpha=.56;
    const id=b.id,def=defs[id];
@@ -254,12 +276,14 @@ function paint(){
   }else guest(c,o.v,t,o.dx,o.dy);
   c.restore()
  }
+ if(editor)drawEditing(c,editor,editor.clock,cam.k);
  if(!mode)atmosphere(c);
  if(ghost&&mode!=='remove')drawPlacement(c,ghost,defs,t,k,cam.k);
 }
 function loop(now){
  const dt=min(.24,(now-prev)/1000);prev=now;
- if(!modal.open&&speed&&!document.hidden){
+ if(editor&&!modal.open&&!document.hidden&&editor.testing){editor.clock+=dt;dirty=true}
+ if(!editor&&!modal.open&&speed&&!document.hidden){
   delay+=dt*8*speed;
   while(delay>=1){
    delay--;sim.tick();
@@ -271,12 +295,13 @@ function loop(now){
   }
   age=(s.ticks+delay)/8;
  }
- if(dirty||(!modal.open&&speed&&now-t0>=31)){paint();t0=now}
+ if(dirty||(!editor&&!modal.open&&speed&&now-t0>=31)){paint();t0=now}
  requestAnimationFrame(loop)
 }
 const pointers=new Map();let pinched=false,drag=false;
 function tap(x,y,touch){
  let [a,b]=local(x,y),[i,j]=tile(a,b);
+ if(editor){designTap(i,j);return}
  if(mode){
   if(mode==='remove')edit(i,j);
   else{autoRoute=null;if(mode==='path'&&!confirmCell)pathStart=shiftCell([i,j],'');pin([i,j])}
@@ -284,6 +309,8 @@ function tap(x,y,touch){
  }
  let target=land(i,j)?sim.cells.get(index(i,j)):null;
  if(!target||!defs[target.id].price){
+  const ride=sim.entities.find(v=>v.id==='customrail'&&hitRail(built(v),a,b,11/cam.k));
+  if(ride){origin='';selected=ride;show('item');return}
   for(let q=hit.length-1;q>=0;q--){
    const {x:xx,y:yy,b:obj,size:[w,h,bt]}=hit[q];
    if(abs(a-xx)<w*.91&&b>yy-h&&b<yy+bt){target=obj;break}
@@ -298,14 +325,14 @@ function pinch(){
  const [p,q]=[...pointers.values()];return [(p.x+q.x)/2,(p.y+q.y)/2,hypot(p.x-q.x,p.y-q.y)]
 }
 canvas.onpointerdown=e=>{
- if(e.button===2){choose('');return}
+ if(e.button===2){if(editor)endDesign();else choose('');return}
  if(pointers.size>=2)return;
  e.preventDefault();canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY});
  if(pointers.size===1){drag=pinched=false}else{pinched=true;hover=null}
 };
 canvas.onpointermove=e=>{
  const p=pointers.get(e.pointerId),x=e.clientX,y=e.clientY;
- if(!p){if(mode&&e.pointerType==='mouse'){hover=tile(...local(x,y));dirty=true}return}
+ if(!p){if(!editor&&mode&&e.pointerType==='mouse'){hover=tile(...local(x,y));dirty=true}return}
  const prev=pointers.size===2?pinch():null,dx=x-p.x,dy=y-p.y;p.x=x;p.y=y;
  if(prev){
   let [u,v,d]=pinch();zoom(d/max(prev[2],1),prev[0],prev[1]);cam.x-=(u-prev[0])/cam.k;cam.y-=(v-prev[1])/cam.k;limit()
@@ -363,9 +390,9 @@ function manager(id){
   '<strong>'+fmt(n)+'</strong>'+button(key+':1',icon('plus'),tr('Increase','Augmenter')+' · '+label,'tool',n>=hi)+'</span></div>';
  const forecast='<div class="forecast">'+[0,1,2,3].map(i=>'<div>'+wx(weather(s,i),21)+'<b>'+tr(...weatherNames[weather(s,i)])+'</b><small>'+tr('Day ','Jour ')+(day(s)+i)+'</small></div>').join('')+'</div>';
  const facilities=(list)=>list.map(b=>{
-  const d=defs[b.id],q=E.stat(index(b.x,b.y),4),bad=b.wear>=100||!b.linked;
+  const d=details(b,defs[b.id]),q=E.stat(index(b.x,b.y),4),bad=b.wear>=100||!b.linked;
   const tag=b.wear>=100?tr('Broken','En panne'):!b.open?tr('Closed','Fermé'):!b.linked?tr('No path','Sans accès'):q>0?q+tr(' waiting',' en file'):d.group==='rides'?tr('Wear ','Usure ')+b.wear+'%':money(b.price);
-  return button('inspect:'+index(b.x,b.y),'<span>'+d[lang]+'</span><b>'+tag+'</b>'+icon('chevron-right',14),'','rowbtn facility'+(bad?' red':''))
+  return button('inspect:'+index(b.x,b.y),'<span>'+esc(b.id==='customrail'&&b.title||d[lang])+'</span><b>'+tag+'</b>'+icon('chevron-right',14),'','rowbtn facility'+(bad?' red':''))
  }).join('');
  let html='';
  if(id==='goals'){
@@ -437,7 +464,7 @@ function manager(id){
  }
  if(id==='lab'){
   html+='<h3>'+tr('Ride research','Recherche sur les manèges')+'</h3>';
-  if(ready(s))html+='<p>'+tr('All 17 rides are available. Scenarios let you choose which rides to develop first.','Les 17 manèges sont disponibles. Dans les scénarios, choisissez les manèges à développer en premier.')+'</p>';
+  if(ready(s))html+='<p>'+tr('All 17 preset rides and the custom coaster are available. Scenarios let you choose which rides to develop first.','Les 17 manèges prédéfinis et le circuit sur mesure sont disponibles. Dans les scénarios, choisissez les manèges à développer en premier.')+'</p>';
   else html+='<p>'+tr('Each new model takes four points. Changing projects keeps your progress.','Chaque nouveau modèle nécessite quatre points. Changer de projet conserve la progression.')+'</p>'+
    '<div class="btns budget">'+budgets.map((n,i)=>button('budget:'+i,(i===0?tr('Pause','Pause'):'+'+i+' pt'+(i===2?'s':''))+'<small>'+money(n)+tr('/day','/jour')+'</small>','',i===p.budget?'on':'soft')).join('')+'</div>';
   for(let i=0;i<3;i++){
@@ -473,13 +500,13 @@ function brief(value){
 const prevSlot='pinewater.previous.1';
 let filter='all',origin='';
 function gallery(){
- const list=Object.values(defs).filter(a=>a.group===mode);
+ const list=Object.values(defs).filter(a=>a.group===mode&&a.id!=='customrail');
  const labels=[['all',tr('All','Tous')]];
  if(mode==='rides'||mode==='shops'){
   for(const seg of new Set(list.map(a=>a.segment)))labels.push([String(seg),tr(...segments[seg])]);
- }else if(mode==='decor')labels.push(['garden',tr('New','Nouveaux')],['basic',tr('Basics','Classiques')],['wood',tr('Wood','Bois')],['spooky',tr('Spooky','Frissons')],['stone',tr('Stone','Pierre')]);
+ }else if(mode==='decor')labels.push(['fair',tr('Fairground','Fête foraine')],['garden',tr('Garden','Jardin')],['basic',tr('Basics','Classiques')],['wood',tr('Wood','Bois')],['spooky',tr('Spooky','Frissons')],['stone',tr('Stone','Pierre')]);
  const filtered=list.filter(d=>filter==='all'||filter===String(d.segment)||filter===(d.art||d.family||'basic'));
- pane(tr(...groups[mode])+' · '+filtered.length,(labels.length>1?'<div class="tabs">'+labels.map(([k,v])=>button('filter:'+k,v,'',filter===k?'on':'')).join('')+'</div>':'')+
+ pane(tr(...groups[mode])+' · '+filtered.length,(mode==='rides'?designButton():'')+(labels.length>1?'<div class="tabs">'+labels.map(([k,v])=>button('filter:'+k,v,'',filter===k?'on':'')).join('')+'</div>':'')+
  '<div class="catalogue">'+filtered.map(d=>{
   const locked=!eligible(s,d.id);
   return button(locked?'study:'+d.segment:'select:'+d.id,'<canvas data-pic="'+d.id+'"></canvas><strong>'+esc(d[lang])+'</strong><b>'+(locked?icon('lock',14)+tr('Research','Recherche'):money(d.cost))+'</b><small>'+d.size+' × '+d.size+(d.price?' · '+d.cap+tr(' seats',' places'):'')+'</small>','','card'+(locked?' locked':'')+(tool===d.id?' chosen':''))
@@ -495,7 +522,7 @@ function managerAct(id,n){
  else if(id==='promo'){if(p.days||s.cash<750)return;s.cash-=750;p.days=3;p.ad=n}
  else if(id==='focus'||id==='budget'){p[id]=n}
  else if(id==='upgrade'||id==='service'){
-  const d=defs[selected.id],b=selected;
+  const d=details(selected,defs[selected.id]),b=selected;
   if(id==='upgrade'&&b.level>=2||id==='service'&&!b.wear)return;
   const fee=id==='upgrade'?upgradeCost(d,b):repairCost(d,b);
   if(s.cash<fee)return;
@@ -555,14 +582,15 @@ function show(id){
  const newPark=tr('New park','Nouveau parc');
  if(id==='menu')pane(s.name,
   button('new',icon('plus')+tr('New park and scenarios','Nouveau parc et scénarios'),'','primary')+
-  row('goals','trophy',tr('Management and objectives','Gestion et objectifs'))+row('team','wrench',tr('Staff and maintenance','Équipe et entretien'))+row('report','chart-no-axes-combined',tr('Finances','Finances'))+row('lab','flask',tr('Research','Recherche'))+row('visitors','sun',tr('Forecast and visitors','Météo et visiteurs'))+row('music','music-2',tr('Music','Musique'))+row('files','save',title)+row('settings','settings',label)+row('help','circle-help',help)+row('about','info',credits)
+  designButton()+row('goals','trophy',tr('Management and objectives','Gestion et objectifs'))+row('team','wrench',tr('Staff and maintenance','Équipe et entretien'))+row('report','chart-no-axes-combined',tr('Finances','Finances'))+row('lab','flask',tr('Research','Recherche'))+row('visitors','sun',tr('Forecast and visitors','Météo et visiteurs'))+row('music','music-2',tr('Music','Musique'))+row('files','save',title)+row('settings','settings',label)+row('help','circle-help',help)+row('about','info',credits)
  );
  if(id==='rename')pane(tr('Park name','Nom du parc'),'<input id="parkname" type="text" value="'+esc(s.name)+'" maxlength="34">'+button('renameOK',tr('Save','Enregistrer'),'','primary'));
  if(id==='item'){
-  const b=selected,d=defs[b.id],p=index(b.x,b.y);
+  const b=selected,d=details(b,defs[b.id]),p=index(b.x,b.y);
   const access=d.price&&!b.linked?routeToGate(sim,defs,b):[];
   const state=b.wear>=100?tr('Broken down','En panne'):!b.open?tr('Closed','Fermé'):!b.linked?tr('Needs a path to the entrance','Il faut une allée vers l’entrée'):tr('Open','Ouvert');
-  pane(d[lang],'<div class="line box"><canvas class="thumb" data-pic="'+d.id+'"></canvas><b>'+(d.price?state:d.rotates?tr('Scenery','Décor'):tr('Landscaping','Aménagement'))+'</b></div>'+
+  pane(b.id==='customrail'&&b.title||d[lang],'<div class="line box"><canvas class="thumb" data-pic="'+d.id+'"></canvas><b>'+(d.price?state:d.rotates?tr('Scenery','Décor'):tr('Landscaping','Aménagement'))+'</b></div>'+
+   (b.id==='customrail'?rideInfo(b):'')+
    (d.price&&!b.linked?(access.length?button('connect',img('path')+tr('Preview access path','Tracer une allée d’accès'),'','primary connect'):'<small class="danger">'+tr('Clear a route to the park entrance first.','Dégagez un passage vers l’entrée du parc.')+'</small>'):'')+
    (d.price?'<div class="line"><b>'+tr('Price','Prix')+'</b><span>'+sq('lower','minus',tr('Lower price','Réduire le prix'),'tool')+'<strong>'+money(b.price)+'</strong>'+sq('raise','plus',tr('Raise price','Augmenter le prix'),'tool')+'</span></div>'+
     table([[tr('Current guests','Visiteurs actuels'),E.stat(p,1)+' / '+capacity(d,b)],[tr('Queue','File d’attente'),E.stat(p,4)],[tr('Price or queue refusals','Refus liés au prix ou à l’attente'),number((b.refused||0)+E.stat(p,5))],[tr('Total visits','Visites totales'),number(b.riders+E.stat(p,2))],[tr('Sales','Ventes'),money(b.revenue+E.stat(p,3))],[tr('Daily cost','Coût par jour'),money(upkeep(d,b)*10)]])+
@@ -596,6 +624,8 @@ function show(id){
  if(id==='help')pane(help,
   '<h3>'+tr('Navigation','Navigation')+'</h3><p>'+tr('Drag to pan. Pinch, scroll or use + and − to zoom. Tap a ride or shop to change its price, check visits or close it.','Glissez pour déplacer la carte. Pincez, utilisez la molette ou les boutons + et − pour zoomer. Touchez un manège ou un kiosque pour voir les visites, modifier le prix ou le fermer.')+'</p>'+
   '<h3>'+tr('Construction','Construction')+'</h3><p>'+tr('Choose an item and tap the map. Use the four arrows to move the preview one tile at a time. Red crosses show blocked tiles. Tap Place to pay and build, or × to cancel. Wild trees clear automatically. Removal takes one tap.','Choisissez un objet et touchez le terrain. Les flèches déplacent l’aperçu d’une case. Les cases rouges marquées d’une croix sont bloquées. Touchez Placer pour payer et construire ou × pour annuler. Les arbres sauvages disparaissent à la construction. Le retrait se fait en un toucher.')+'</p>'+
+  '<h3>'+tr('Custom coaster','Circuit sur mesure')+'</h3><p>'+tr('In Rides, choose Custom coaster. Set the station, choose a piece and tap Add. For a first ride, try Lift, Drop and Loop on the suggested site. Tap Auto-link to preview the return, Add all, then Test and Build. Tap the track to edit it later.', 'Dans Manèges, choisissez Sur mesure. Posez la gare, choisissez un morceau et touchez Ajouter. Pour commencer, essayez Montée, Descente et Looping à la position proposée. Touchez Relier la gare pour voir le retour, puis Tout ajouter, Essai et Construire. Touchez les rails pour les modifier plus tard.')+'</p>'+
+  '<h3>'+tr('Paths','Allées')+'</h3><p>'+tr('Swipe through nine surfaces. Turn on Repave to change an existing path. Only changed tiles are charged.', 'Faites défiler les neuf revêtements. Activez Rénover pour changer une allée existante. Seules les cases modifiées sont facturées.')+'</p>'+
   '<p>'+tr('Link each ride or shop to the main gate with a path touching any side. A red exclamation mark means there is no access. High prices reduce demand.','Reliez un côté de chaque manège ou kiosque à l’entrée par une allée. Un point d’exclamation rouge indique un accès manquant. Un prix élevé réduit la demande.')+'</p>'+
   '<p>'+tr('For a long path, tap both ends and change the bend with the rotate button. Tap a disconnected ride to preview a path back to the entrance.','Pour tracer une allée, touchez les deux extrémités. Le bouton de rotation inverse le coude. Touchez un manège isolé pour prévisualiser une allée vers l’entrée.')+'</p>'+
   '<h3>'+tr('Park management','Gestion du parc')+'</h3><p>'+tr('Tap the trophy for your objectives, income, staff, guests and research. The park pauses when a window opens. A day lasts 100 seconds at normal speed.','Touchez le trophée pour voir les objectifs, les finances, le personnel, le public et la recherche. Le jeu se met en pause quand une fenêtre est ouverte. Une journée dure 100 secondes à vitesse normale.')+'</p>'+
@@ -603,12 +633,12 @@ function show(id){
   '<h3>'+tr('Play offline','Jouer hors ligne')+'</h3><p>'+tr('Open in Safari and choose Share, then Add to Home Screen. Launch once online from the icon. Export before switching between browser and installed app.','Dans Safari, choisissez Partager, puis Sur l’écran d’accueil. Lancez le jeu une première fois en ligne depuis l’icône. Exportez votre parc avant de passer du navigateur à l’app installée.')+'</p><small id="offline">'+tr('Checking offline files…','Vérification des fichiers hors ligne…')+'</small>'+row('files','save',title));
  if(id==='help')cachesReady();
  if(id==='about')pane(credits,
-  '<h3>Pinewater Park · 3.0</h3><small>'+tr('Original artwork and C++ simulation. Distributed under GPLv3, without warranty.','Illustrations et simulation C++ originales. Distribution sous GPLv3, sans garantie.')+'</small>'+
+  '<h3>Pinewater Park · 4.0</h3><small>'+tr('Original artwork and C++ simulation. Distributed under GPLv3, without warranty.','Illustrations et simulation C++ originales. Distribution sous GPLv3, sans garantie.')+'</small>'+
   '<div class="about"><a href="source/pinewater.zip" download>'+tr('Game source and build scripts','Code source et scripts de compilation')+'</a><br><a href="LICENSE.txt" target="_blank">GNU GPL v3</a> · <a href="source/README.txt" target="_blank">'+tr('Build notes','Compilation')+'</a></div>'+rule+
   '<h3>'+tr('Music and sound','Musique et son')+'</h3><p>'+tracks.map(a=>a[1]+' · '+a[2]).join('<br>')+'<br>Interface Sounds · Kenney</p><a href="audio/credits.txt" target="_blank">'+tr('Audio credits and CC0 sources','Crédits et sources audio CC0')+'</a>'+rule+'<div><a href="source/nunito-OFL.txt" target="_blank">Nunito Sans</a></div>');
 }
 async function cachesReady(){
- let ok=false;try{let r=await navigator.serviceWorker.getRegistration();ok=!!r?.active&&!!(await caches.match('./park.wasm'))&&!!(await caches.match('./index.html'))&&!!(await caches.match('./placement.js'))&&!!(await caches.match('./wood.js'))&&!!(await caches.match('./audio/horns.mp3'))}catch{}
+ let ok=false;try{let r=await navigator.serviceWorker.getRegistration();ok=!!r?.active&&!!(await caches.match('./park.wasm'))&&!!(await caches.match('./index.html'))&&!!(await caches.match('./placement.js'))&&!!(await caches.match('./wood.js'))&&!!(await caches.match('./rail-view.js'))&&!!(await caches.match('./paving.js'))&&!!(await caches.match('./audio/horns.mp3'))}catch{}
  if(el('offline'))el('offline').textContent=ok?tr('Game files are cached on this device.','Les fichiers du jeu sont en cache sur cet appareil.'):tr('Offline files are not ready. Keep this device online.','Les fichiers hors ligne ne sont pas prêts. Gardez cet appareil connecté.')
 }
 function replace(v){load(v);center();close();hud();save(key,true)}
@@ -619,12 +649,13 @@ function confirmLoad(state){
 }
 function act(action){
  const [id,value]=action.split(':');audio.start();if(!['sound','toggle','place'].includes(id))audio.effect('click');
+ if(id==='rail'){designAction(value);return}
  if(['team','lab','visitors','goals','report','menu','settings','files','help','about','new','rename','music'].includes(id)){show(id);return}
  switch(id){
  case 'close':close();break;
  case 'connect':{
   const r=routeToGate(sim,defs,selected);if(!r.length)break;
-  close();choose('path');pathStart=r[0];autoRoute=r;
+  close();surface='stone';reface=false;choose('path');pathStart=r[0];autoRoute=r;
   const points=r.map(p=>pt(...p)),xs=points.map(([x])=>x),ys=points.map(([,y])=>y);
   const h=max(96,H-(W<620?340:305));
   cam.k=clamp(min(cam.k,(W-48)/(max(...xs)-min(...xs)+64),h/(max(...ys)-min(...ys)+32)),.45,4.2);
@@ -640,6 +671,8 @@ function act(action){
  }
  case 'previous':try{confirmLoad(validate(read(prevSlot),defs))}catch{note(tr('Cannot load park','Chargement impossible'),true)}break;
  case 'borrow':case 'payback':case 'admission':case 'hire0':case 'hire1':case 'hire2':case 'budget':case 'focus':case 'promo':case 'upgrade':case 'service':managerAct(id,+value);break;
+ case 'surface':surface=value;buildUI();break;
+ case 'reface':reface=!reface;buildUI();break;
  case 'catalog':filter='all';show('catalog');break;
  case 'study':show('lab');break;
  case 'filter':filter=value;show('catalog');break;
@@ -696,8 +729,12 @@ el('importSave').onchange=async e=>{
 };
 document.addEventListener('keydown',e=>{
  if(!initialized)return;
- if(modal.open){if(e.key==='Enter'&&e.target.id==='parkname')act('renameOK');return}
+ if(modal.open){if(e.key==='Enter'&&e.target.id==='ridename')act('rail:nameOK');if(e.key==='Enter'&&e.target.id==='parkname')act('renameOK');return}
  if(e.target.tagName==='BUTTON'&&e.key==='Enter')return;
+ if(editor){
+  const op={Escape:'exit',Enter:'add',Backspace:'undo',ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down'}[e.key];
+  if(op){e.preventDefault();designAction(op)}return
+ }
  if(e.key==='Escape'){confirmCell?unpin():choose('');return}
  if(confirmCell){
   const dir={ArrowUp:'ne',ArrowLeft:'nw',ArrowDown:'sw',ArrowRight:'se'}[e.key];
@@ -709,8 +746,312 @@ document.addEventListener('keydown',e=>{
  if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();undoBuild()}
  if(e.key.startsWith('Arrow')){e.preventDefault();let z=42/cam.k;cam.x+=z*((e.key==='ArrowRight')-(e.key==='ArrowLeft'));cam.y+=z*((e.key==='ArrowDown')-(e.key==='ArrowUp'));limit()}
 });
+// Path palette. Tile previews use the same renderer as the park.
+function pavingPanel(back,close){
+ return '<div class="shelfhead paverhead"><div class="hint">'+tr('Tap start, then end','Touchez le début puis la fin')+'</div>'+
+ button('reface',icon(reface?'check':'pencil',16)+tr('Repave','Rénover'),tr('Replace existing paths only','Changer les allées existantes seulement'),'allitems'+(reface?' renew':''))+'</div>'+
+ '<div class="panel sub"><div class="shelf">'+Object.entries(surfaces).map(([key,v])=>button('surface:'+key,
+ '<canvas data-surface="'+key+'"></canvas>'+tr(...v)+'<span>'+money(v[2])+tr(' / tile',' / case')+'</span>','',surface===key?'on':'')).join('')+
+ '</div><div class="tools">'+back+close+'</div></div>';
+}
+function paveThumbs(){
+ for(const canvas of drawer.querySelectorAll('[data-surface]')){
+  canvas.width=210;canvas.height=144;
+  const c=canvas.getContext('2d');c.translate(105,75);c.scale(3,3);
+  drawPaving(c,canvas.dataset.surface,0,0)
+ }
+ const r=drawer.querySelector('[data-act=reface]');if(r)r.setAttribute('aria-pressed',reface)
+}
+const shapes={
+ flat:'M2 14H31m-6-6 6 6-6 6',left:'M27 24V17Q27 8 18 8H5m6-6L5 8l6 6',
+ right:'M7 24V17Q7 8 16 8H29m-6-6 6 6-6 6',up:'M2 22H7C15 22 17 5 27 5H32m-6 6 6-6-7-2',
+ down:'M2 5H7C15 5 17 22 27 22H32m-6-6 6 6-7 2',loop:'M2 23C16 23 26 21 26 12A9 9 0 1 0 8 12C8 21 18 23 32 23',
+ wideL:'M29 24Q29 4 5 7m6-5L5 7l6 6M23 24Q22 16 14 15',
+ wideR:'M5 24Q5 4 29 7m-6-5 6 5-6 6M11 24Q12 16 20 15',
+ boost:'M3 6l8 8-8 8M13 6l8 8-8 8M23 6l8 8-8 8',brake:'M3 14H16m-6-6 7 6-7 6M23 5V23M30 5V23'
+};
+function trackGlyph(k){
+ return '<svg width="34" height="26" aria-hidden="true" viewBox="0 0 34 27"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.8" d="'+shapes[k]+'"/></svg>'
+}
+const railBtn=(op,label,cls='',disabled=false,tip='')=>button('rail:'+op,label,tip,cls,disabled);
+function designButton(){
+ return railBtn('start',trackGlyph('loop')+tr('Custom coaster','Sur mesure'),'designbtn')
+}
+const pieceCount=n=>number(n)+' '+(n===1?tr('piece','morceau'):tr('pieces',n?'morceaux':'morceau'));
+function railStats(q){
+ const v=q.stats;
+ return '<div class="railStats">'+[[tr('Length','Longueur'),number(v.length)+' m'],[tr('Height','Hauteur'),v.height+' m'],[tr('Top speed','Vitesse max.'),v.speed+' km/h'],[tr('Loops','Loopings'),v.loops]].map(([name,n])=>'<div>'+name+'<b>'+n+'</b></div>').join('')+'</div>'
+}
+function rideInfo(b){
+ return railStats(built(b))+railBtn('name',icon('pencil',17)+tr('Name this ride','Nommer le manège'),'soft')+railBtn('modify',icon('pencil')+tr('Edit track','Modifier le circuit'),'soft')
+}
+function stationSpot(){
+ const [x,y,rot]=[[14,8,2],[21,17,3],[14,8,2],[10,16,2]][s.plan.scenario];
+ const suggested=!s.plan.scenario&&!s.objects.some(o=>o.id==='coaster')?seedTrack(14,16,1):seedTrack(x,y,rot);
+ const ctx=context(sim),suitable=b=>{
+  if(!hasAccess(sim,b,defs))return false;
+  const q=layout({...b,rails:['up','down','loop']},ctx);
+  return !q.error&&joinTrack(q,ctx)
+ };
+ if(suitable(suggested))return suggested;
+ const spots=[];
+ for(const p of s.objects)if(p.id==='path'&&sim.engine.accessible(index(p.x,p.y))){
+  for(let d=0;d<4;d++){
+   const [a,b]=dirs[d];
+   const v=seedTrack(p.x+a,p.y+b,(d+1)%4);
+   if(land(v.x,v.y)&&!layout(v,ctx).error){
+    const [u,w]=pt(v.x,v.y);spots.push({v,dist:hypot(u-cam.x,w-cam.y)})
+   }
+  }
+ }
+ spots.sort((a,b)=>a.dist-b.dist);
+ for(const {v} of spots.slice(0,28))for(let i=0;i<2;i++){
+  if(suitable(v))return v;v.rot=(v.rot+2)%4
+ }
+ return spots[0]?.v||suggested
+}
+function beginDesign(old=null,resume=false){
+ if(modal.open)close();
+ choose('');mode='design';ground=null;
+ const src=old||(resume?s.draft:null);
+ const b=src?{...seedTrack(src.x,src.y,src.rot,src.color),rails:[...src.rails]}:stationSpot();
+ editor={old,b,station:!src||resume&&s.draft.station,kind:'flat',clock:0,testing:false,redo:[],auto:null,view:{...cam}};
+ document.body.classList.add('designing','building');canvas.classList.add('build');
+ refreshDesign(true)
+}
+function stashDesign(){
+ if(editor.old)return;
+ const {b:{x,y,color,rot,rails},station}=editor;
+ s.draft={x,y,color,rot,rails:[...rails],station:!!station};
+ save()
+}
+function endDesign(done=false){
+ const e=editor;
+ if(!e)return;
+ if(done){
+  const rect=drawer.getBoundingClientRect();
+  if(rect.left>W*.49)cam.x-=(W-rect.left)/2/cam.k;
+  else cam.y-=(H-rect.top)/2/cam.k;
+ }
+ if(!done){
+  if(!e.old)stashDesign();
+  cam=e.view
+ }else if(!e.old)delete s.draft;
+ editor=null;document.body.classList.remove('designing');choose('');ground=null;
+ if(!done&&!e.old&&!saveBlocked)note(tr('Draft kept in this park.','Brouillon conservé dans ce parc.'));
+ dirty=true
+}
+function designTap(i,j){
+ const e=editor;
+ if(!e.station)return;
+ const [x,y]=shiftCell([i,j],'');
+ Object.assign(e.b,{x,y});e.redo=[];refreshDesign(false,true)
+}
+function frameTrack(fit=true,follow=false){
+ const e=editor;if(!e)return;
+ const rect=drawer.getBoundingClientRect(),side=rect.left>W*.49;
+ const availW=side?rect.left:W,availH=side?H:rect.top;
+ const points=[...e.plan.parts,...(e.sample||[])].flatMap(seg=>seg.points.map(project));
+ const [x,y]=pt(e.b.x,e.b.y);points.push([x,y-65],[x,y+16]);
+ const last=e.sample?.at(-1)?.end||e.plan.end;
+ const [fx,fy]=e.station?[x,y-20]:project({...last,z:last.h+.25});
+ points.push([fx,fy]);
+ let l=Infinity,r=-Infinity,t=Infinity,b=-Infinity;
+ for(const [a,h] of points){l=min(a,l);r=max(a,r);t=min(t,h);b=max(b,h)}
+ if(fit)cam.k=clamp(min((availW-72)/(r-l+72),(availH-68)/(b-t+54)),.42,e.station?1.6:1.65);
+ // Keep the full next piece in view, including a loop crown above the endpoint.
+ const focus=[[fx,fy]];
+ if(follow&&!fit){
+  if(e.station)focus.push([x-36,y-67],[x+36,y+22]);
+  else for(const seg of [...e.plan.parts.slice(-1),...(e.sample||[])]){
+   for(const p of seg.points)focus.push(project(p))
+  }
+  const xs=focus.map(p=>p[0]),ys=focus.map(p=>p[1]);
+  cam.k=max(.42,min(cam.k,(availW-72)/(max(...xs)-min(...xs)+1),(availH-72)/(max(...ys)-min(...ys)+1)));
+ }
+ const k=cam.k;
+ let cx=(r+l)/2,cy=(t+b)/2;
+ if(!fit&&follow){
+  cx=cam.x+(availW-W)/2/k;cy=cam.y+(availH-H)/2/k;
+  const dx=max(10,availW*.5-34)/k,dy=max(10,availH*.5-34)/k;
+  for(const [u,v] of focus){cx=clamp(cx,u-dx,u+dx);cy=clamp(cy,v-dy,v+dy)}
+ }
+ cam.x=cx+(W-availW)/2/k;cam.y=cy+(H-availH)/2/k;dirty=true
+}
+function railIssue(err){
+ const errors={
+  low:['Already at ground level','Déjà au sol'],high:['Maximum lift height is 36 m','Montée limitée à 36 m'],
+  edge:['Water or park boundary','Eau ou limite du parc'],occupied:['Blocked tile','Case bloquée'],cross:['Rails too close','Rails trop proches'],
+  closed:['Already connected','Gare déjà reliée'],long:['128 pieces maximum','Maximum de 128 morceaux'],
+  station:['Clear both ends or rotate','Libérez les deux bouts ou pivotez'],
+  short:['At least 5 pieces required','Minimum de 5 morceaux'],access:['Leave a side free for a path','Gardez un côté libre pour l’allée']
+ };
+ return err?tr(...(errors[err]||errors.occupied)):''
+}
+function stationAccess(e,q){
+ const d=dirs[(e.b.rot+1)%4];
+ return [-1,1].some(sign=>{
+  const x=e.b.x+d[0]*sign,y=e.b.y+d[1]*sign,k=index(x,y),o=sim.cells.get(k);
+  return land(x,y)&&!q.occ.has(k)&&(!o||o.wild||o===e.old||o.id==='path')
+ })
+}
+function refreshDesign(fit=false,follow=true){
+ const e=editor,b=e.b,ctx=context(sim,e.old),q=e.plan=layout(b,ctx);
+ let error=q.error;
+ e.sample=null;
+ if(!error&&e.station){
+  const [a,d]=dirs[b.rot];
+  for(const side of [-1,1]){
+   const x=b.x+side*a,y=b.y+side*d,o=ctx.get(index(x,y));
+   if(!land(x,y)||o&&!o.wild&&o!==e.old)error='station'
+  }
+  if(!stationAccess(e,q))error='access'
+ }else if(!error&&q.closed){
+  q.stats=rideStats(q);
+  if(b.rails.length<5)error='short';
+  if(!stationAccess(e,q))error='access'
+ }else if(!error&&e.auto){
+  const full=layout({...b,rails:[...b.rails,...e.auto]},ctx);
+  e.sample=full.parts.slice(q.parts.length);error=full.error
+ }else if(!error){
+  const proposal=nextPart(q,e.kind,ctx);e.sample=[proposal.seg];error=proposal.error
+ }
+ e.problem=railIssue(error);
+ e.cost=max(0,q.cost-(e.old?built(e.old).cost:0));
+ e.extra=e.sample?.reduce((a,v)=>a+v.cost,0)||0;
+ renderDesign();frameTrack(fit,follow);stashDesign();dirty=true
+}
+function renderDesign(){
+ const e=editor,{b,plan:q}=e,closed=q.closed;
+ const tools=railBtn('color','<i style="background:'+railColors[b.color]+'"></i>','railcolor',false,tr('Change rail colour','Changer la couleur des rails'))+
+  railBtn('fit',icon('locate-fixed'),'tool',false,tr('Fit track','Cadrer le circuit'))+
+  railBtn('help',icon('circle-help'),'tool',false,tr('Building help','Aide à la construction'))+
+  railBtn('exit',icon('x'),'tool',false,e.old?tr('Cancel changes','Annuler les modifications'):tr('Keep draft and exit','Garder le brouillon et sortir'));
+ const header='<div class="railrow railhead"><div><b class="'+(e.cost>s.cash?'over':'')+'">'+money(e.cost)+' <span>/ '+money(s.cash)+'</span></b><small>'+
+ (e.station?tr('Station','Gare'):pieceCount(b.rails.length)+(closed?'':' · '+tr('End at ','Fin à ')+q.end.h*6+' m'))+'</small></div>'+tools+'</div>';
+ const undoBtn=railBtn('undo',icon('undo-2'),'tool',false,tr('Remove last piece','Retirer le dernier morceau'));
+ const redoBtn=railBtn('redo',icon('undo-2'),'tool redo',!e.redo.length,tr('Redo','Rétablir'));
+ const status=(txt,bad=false)=>'<div class="railmsg'+(bad?' over':'')+'" role="status">'+icon(bad?'x':'check',16)+esc(txt)+'</div>';
+ const access=hasAccess(sim,b,defs);
+ let body='';
+ if(e.station){
+  const pad=Object.entries(directions).map(([dir,names])=>railBtn(dir,icon('step',26),dir,false,tr(...names))).join('');
+  body='<div class="railrow station"><div class="pad">'+pad+'</div><div class="stationbtn">'+
+  railBtn('rotate',icon('rotate-cw')+tr('Rotate','Pivoter'),'soft')+railBtn('add',icon('check')+tr('Set station','Poser la gare'),'primary',!!e.problem)+'</div></div>'+
+  status(e.problem||(access?tr('Tap the map to move the station','Touchez la carte pour déplacer la gare'):tr('Add a path later beside the station','Prévoyez une allée à côté de la gare')),!!e.problem)
+ }else if(closed&&!q.error){
+  const problem=e.problem||(e.cost>s.cash?tr('Not enough cash','Fonds insuffisants'):'');
+  body=railStats(q)+status(problem||(access?tr('Connected to the entrance','Reliée à l’entrée du parc'):tr('Station needs a path','Allée à relier à la gare')),!!problem)+
+  '<div class="railrow">'+undoBtn+railBtn('test',icon(e.testing?'pause':'play',16)+tr('Test','Essai'),'soft test'+(e.testing?' running':''))+
+  railBtn('build',tr(e.old?'Apply':'Build',e.old?'Appliquer':'Construire')+' · '+money(e.cost),'primary',!!problem)+'</div>'
+ }else{
+  const picker=['left','flat','right','up','down','wideL','loop','wideR','boost','brake'].map(k=>
+   railBtn(k,trackGlyph(k)+'<span>'+tr(...pieces[k])+'</span>',!e.auto&&e.kind===k?'chosen':'',!!q.error)).join('');
+  body='<div class="railparts">'+picker+'</div>'+
+   status(e.problem||(e.auto?tr('Return preview','Retour proposé')+' · '+pieceCount(e.auto.length):tr(...pieces[e.kind]))+' · +'+money(e.extra),!!e.problem)+
+   '<div class="railrow railfoot">'+undoBtn+redoBtn+
+   railBtn('join',e.auto?tr('Cancel','Annuler'):tr('Auto-link','Relier la gare'),'soft join',!!q.error)+
+   railBtn('add',e.auto?tr('Add all','Tout ajouter'):icon('plus',16)+tr('Add','Ajouter'),'primary',!!e.problem)+'</div>'
+ }
+ drawer.innerHTML='<div class="panel studio">'+header+body+'</div>';
+ for(const el of drawer.querySelectorAll('.railparts button'))el.setAttribute('aria-pressed',el.classList.contains('chosen'));
+}
+function finishTrack(){
+ const e=editor,{b,old}=e;
+ if(!e.plan.closed||e.problem||e.cost>s.cash)return;
+ checkDesign(b);
+ const q=layout(b,context(sim,old));
+ if(q.error||!q.closed||!stationAccess(e,q))return;
+ sim.update();
+ const ride={...b,...old,x:b.x,y:b.y,rot:b.rot,color:b.color,rails:[...b.rails],price:old?old.price:built(b).attr.price};
+ const removed=s.objects.filter(v=>v===old||v.wild&&q.occ.has(index(v.x,v.y)));
+ s.objects=s.objects.filter(v=>!removed.includes(v));s.objects.push(ride);s.cash-=e.cost;
+ undo.push({removed,added:[ride],fee:e.cost});if(undo.length>40)undo.shift();
+ sim.rebuild();endDesign(true);update();save();audio.effect('build');
+ if(!ride.linked){selected=ride;origin='';show('item')}
+ else note(old?tr('Track updated','Circuit modifié'):tr('Coaster open','Circuit ouvert')+' · '+money(ride.price))
+}
+function designAction(op){
+ if(op==='start'){
+  if(!s.draft){beginDesign();return}
+  slug='blueprint';pane(tr('Custom coaster','Circuit sur mesure'),
+  railBtn('resume',icon('pencil')+tr('Resume','Reprendre')+' · '+pieceCount(s.draft.rails.length),'primary')+
+  railBtn('new',icon('plus')+tr('Replace draft','Remplacer le brouillon'),'soft'));return
+ }
+ if(op==='new'||op==='resume'){beginDesign(null,op==='resume');return}
+ if(op==='name'&&selected?.id==='customrail'){
+  slug='rideName';
+  pane(tr('Coaster name','Nom du circuit'),'<input type="text" maxlength="30" id="ridename" autocomplete="off" aria-label="'+tr('Coaster name','Nom du circuit')+'" value="'+esc(selected.title||'')+'" placeholder="'+esc(defs.customrail[lang])+'">'+railBtn('nameOK',tr('Save','Enregistrer'),'primary'));
+  return
+ }
+ if(op==='nameOK'&&el('ridename')){
+  selected.title=el('ridename').value.trim().slice(0,30);
+  save();show('item');return
+ }
+ if(op==='modify'){beginDesign(selected);return}
+ const e=editor;if(!e)return;
+ const {b,plan:q}=e;
+ if(op==='help'){
+  slug='guide';pane(tr('Build a coaster','Construire un circuit'),
+  '<p>'+tr('Tap beside a path to position the station. The white arrow points forward. Orange marks the return tile. Drag to pan and pinch to zoom.',
+  'Touchez une case près d’une allée pour placer la gare. La flèche indique le départ et la case orange marque le retour. Glissez pour déplacer la vue et pincez pour zoomer.')+
+  '</p><p>'+tr('Choose a piece and tap Add. Each lift or drop changes height by 6 m. Cross your track with at least 12 m of clearance. Loops receive a boost when needed.',
+  'Choisissez un morceau et touchez Ajouter. Une pente change la hauteur de 6 m. Pour passer au-dessus des rails, laissez au moins 12 m. Les loopings reçoivent une propulsion au besoin.')+
+  '</p><p>'+tr('Return to the station at ground level in the starting direction. Auto-link previews a possible route. If the next tile is blocked, undo a piece and try a turn.',
+  'Revenez au sol dans le sens de la gare. Relier la gare propose un retour. Si le passage est bloqué, annulez un morceau et essayez un virage.')+
+  '</p><p>'+tr('The park pauses while you edit. New drafts are saved in this park. Existing rides stay unchanged until you apply the edits. You only pay for extra track value.',
+  'Le parc est en pause. Le brouillon d’un nouveau circuit reste dans ce parc. Pour un manège existant, seule la hausse de valeur est facturée. Quitter sans appliquer annule les modifications.')+'</p>');return
+ }
+ if(op==='exit'){endDesign();return}
+ if(op==='fit'){frameTrack();return}
+ if(op==='test'&&q.closed){e.testing=!e.testing;renderDesign();dirty=true;return}
+ if(op==='build'){finishTrack();return}
+ if(op==='color'){b.color=(b.color+1)%railColors.length;renderDesign();stashDesign();dirty=true;return}
+ if(e.station){
+  if(op==='rotate'){b.rot=(b.rot+1)%4;e.redo=[]}
+  else if(Object.hasOwn(directions,op)){designTap(...shiftCell([b.x,b.y],op));return}
+  else if(op==='add'&&!e.problem)e.station=false;
+  else return;
+  refreshDesign(false);return
+ }
+ if(op==='undo'){
+  if(e.auto)e.auto=null;
+  else if(b.rails.length)e.redo.push(b.rails.pop());
+  else e.station=true;
+  e.testing=false;e.clock=0;refreshDesign(false);return
+ }
+ if(op==='redo'&&e.redo.length&&!q.closed){b.rails.push(e.redo.pop());e.auto=null;refreshDesign(true);return}
+ if(q.closed||q.error)return;
+ if(op==='join'){
+  if(e.auto)e.auto=null;
+  else{
+   const ctx=context(sim,e.old);
+   e.auto=joinTrack(q,ctx);
+   if(e.auto&&!stationAccess(e,layout({...b,rails:[...b.rails,...e.auto]},ctx))){
+    // A return must leave a station side free for a guest path.
+    e.auto=null;
+    const [a,d]=dirs[(b.rot+1)%4];
+    for(const side of [1,-1]){
+     const x=b.x+side*a,y=b.y+side*d,k=index(x,y),o=ctx.get(k);
+     if(!land(x,y)||q.occ.has(k)||o&&!o.wild&&o!==e.old&&o.id!=='path')continue;
+     const reserve={get:i=>i===k?{id:'path'}:ctx.get(i),ignore:e.old};
+     e.auto=joinTrack(q,reserve);
+     if(e.auto)break
+    }
+   }
+   if(!e.auto){note(tr('No return found. Undo a piece and turn.','Retour introuvable. Annulez un morceau et tournez.'),true);return}
+  }
+  refreshDesign(true);return
+ }
+ if(types.includes(op)){e.kind=op;e.auto=null;refreshDesign(false);return}
+ if(op==='add'&&!e.problem){
+  b.rails.push(...(e.auto||[e.kind]));e.redo=[];e.auto=null;
+  e.clock=0;e.kind='flat';
+  refreshDesign(layout(b).closed);audio.effect('build')
+ }
+}
 async function start(){
- const {instance}=await WebAssembly.instantiate(await (await fetch('./park.wasm?v=3')).arrayBuffer());
+ const {instance}=await WebAssembly.instantiate(await (await fetch('./park.wasm?v=4')).arrayBuffer());
  E=instance.exports;defs=catalog();for(const d of Object.values(defs))if(d.box)bounds[d.id]=d.box;sim=simulation(E,defs);
  const auto=read(key);try{load(auto?validate(auto,defs):initial(defs))}catch{load(initial(defs));saveBlocked=true;note(tr('Autosave unreadable. Manual save required.','Sauvegarde illisible. Enregistrez manuellement.'),true)}
  resize();hud();paint();initialized=true;el('loading').remove();

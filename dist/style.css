@@ -266,3 +266,73 @@ dialog .tool{width:42px;height:42px}
 }
 .placement.isolated .place-status{color:#8a4b05}
 .connect img{width:32px;height:32px}
+/* Piece-by-piece coaster builder */
+.designbtn{background:#ffcd61;color:#303939;border:2px solid #fff8d9;box-shadow:0 2px 0 #584135,0 4px 9px #304a392e;gap:6px;min-height:44px;white-space:nowrap}
+.designbtn svg{width:29px;color:#8e411f}
+button.designbtn:enabled:hover,.paverhead .allitems.renew,.paverhead .allitems.renew:hover{background:#ffda79;color:#243740}
+.shelfhead .allitems{min-height:44px}
+.paverhead .allitems{gap:5px}
+.railStats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-radius:10px;background:#e7f1e3;color:#30534a;text-align:center;padding:11px 0;gap:0;font-size:12px;font-weight:800}
+.railStats>div+div{border-left:1px solid #c3d6c8}
+.railStats b{display:block;color:#123c39;font-size:16px;font-weight:950;white-space:nowrap;margin-top:3px}
+.designing #hud{display:none}
+.designing #drawer:not(:empty){width:min(476px,calc(100vw - var(--l) - var(--r)));max-width:none;bottom:var(--b)}
+.designing #drawer .studio{width:100%;display:flex;align-items:stretch;flex-direction:column;gap:7px;border-radius:20px;padding:10px;max-width:none;box-shadow:var(--shade)}
+.studio button{min-width:0;min-height:44px;line-height:1.13;padding:3px;gap:4px;font-size:15px}
+.studio .tool,.railcolor{height:44px;width:44px;flex-shrink:0}
+.railcolor i{width:25px;height:25px;border-radius:50%;box-shadow:0 0 0 2px #fffdf3,0 0 0 4px #344b4b,inset 0 -4px 0 #122d3926}
+.railrow{display:flex;align-items:center;gap:6px}
+.railhead>div{flex:auto;min-width:0;padding-left:4px}
+.railhead small{font-size:13px;font-weight:750;display:block}
+.railhead b{font-size:17px;color:#096258;display:block;line-height:1.2;font-weight:950}
+.railhead span{font-size:13px;color:#465755;font-weight:750}
+.railparts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.studio .railparts button{flex-direction:column;padding:5px 0;background:#f0edde;box-shadow:inset 0 -2px 0 #c8c7b5;min-height:57px;font-size:13px;gap:4px}
+.railparts svg{color:#17655d}
+.studio .railparts .chosen,.studio .railparts .chosen:hover,.studio button.running{background:#0d746c;color:white;box-shadow:inset 0 -2px 0 #0a453f}
+.railparts .chosen svg{color:#fff}
+.railrow .primary{flex:1;min-height:46px;box-shadow:inset 0 -3px 0 #0a4d46;font-weight:900}
+.studio .primary:disabled{opacity:1;color:#863c35;background:#f4dfd6;box-shadow:none}
+.studio .soft{color:#145b54;background:#dcefe3;box-shadow:inset 0 -2px 0 #b8d4cc}
+.studio .soft.join{flex:1}.studio .test{padding:0 10px}
+.railmsg{display:flex;align-items:center;justify-content:center;gap:5px;line-height:1.25;font-size:14px;font-weight:850;min-height:23px;color:#15665c}
+.studio .over{color:#a32c27}
+.redo .glyph{transform:scaleX(-1)}
+.station{align-items:stretch;gap:10px}
+.station .pad{display:grid;grid-template-columns:repeat(2,56px);gap:5px}
+.stationbtn{flex:1;display:grid;grid-template-columns:100%;gap:5px}
+.designing #toast{top:var(--t);pointer-events:none}
+@media(hover:hover){.studio .railparts button:not(.chosen):hover,.studio .soft:not(.running):hover{background:#cde6da}}
+@media(max-width:440px),(max-height:540px){
+ .designing #drawer .studio{padding:7px;gap:5px;border-radius:16px}
+ .railrow{gap:4px}
+ .railparts{gap:4px}.studio .railparts button{font-size:11.5px}
+ .railhead b{font-size:15px}.railhead span{font-size:12px}.railhead small{font-size:12px}
+ .studio button{font-size:14px}
+ .railStats b{font-size:14px}
+ .shelfhead .designbtn{font-size:14px}
+ #drawer .paverhead .hint{max-width:none;white-space:normal}
+}
+@media(max-width:380px),(max-height:540px){
+ .shelfhead .allitems,.shelfhead .designbtn{font-size:13px;padding:0 8px}
+ .studio .railparts button{font-size:10.5px;min-height:51px}
+ .railparts svg{width:30px;height:23px}
+ .studio .test{padding:0 4px}
+ .studio .primary,.studio .join{font-size:13px}
+ .railhead>div{padding-left:1px}
+ .railhead b span{font-size:11px}
+ .railStats{font-size:11px}
+}
+@media(max-height:540px) and (min-width:580px){
+ .designing #drawer:not(:empty){width:min(375px,46vw);left:auto;right:var(--r);bottom:50%;transform:translateY(50%);max-height:calc(100vh - 12px);overflow:auto;border-radius:16px;box-shadow:var(--shade)}
+ .designing #drawer .studio{box-shadow:none}
+ .designing #toast{left:25%;max-width:43vw}
+}
+@media(min-width:960px) and (min-aspect-ratio:4/3){
+ .designing #drawer:not(:empty){width:min(446px,40vw);left:auto;right:var(--r);transform:none}
+ .designing #toast{left:28%;max-width:45vw}
+}
+@media(max-width:420px){
+ .designing #drawer .studio .railparts button{font-size:12px}
+ .studio .railparts button[data-act="rail:boost"] span{font-size:11px}
+}

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {normalize,plan,scenarios} from './strategy.js?v=3';
-import {expand} from './expansion.js?v=3';
-import {land,index,rand} from './art.js?v=3';
+import {built,checkDesign,types,limit} from './rails.js?v=4';
+import {surfaces} from './paths.js?v=4';
+import {normalize,plan,scenarios} from './strategy.js?v=4';
+import {expand} from './expansion.js?v=4';
+import {land,index,rand} from './art.js?v=4';
 
 export const groups={rides:['Rides','Manèges'],shops:['Shops','Kiosques'],path:['Paths','Allées'],nature:['Nature','Nature'],decor:['Scenery','Décors'],remove:['Remove','Retirer']};
 export function catalog(){
@@ -43,6 +45,8 @@ export function catalog(){
   ['wallrk32','Stone wall','Mur de pierre','stone']
  ];
  for(const [id,en,fr,family] of scenery){item(id,'decor',en,fr,45);d[id].family=family;d[id].rotates=true}
+ item('customrail','rides','Custom coaster','Circuit sur mesure',950,1,9,24,12,23);
+ d.customrail.segment=2;
  expand(d,item);
  return d;
 }
@@ -50,6 +54,7 @@ export function entry(id,x,y,defs,rot=0,wild=false){
  const d=defs[id];return {id,x,y,rot,wild,...(d.price?{price:d.price,riders:0,revenue:0,open:true,wear:0,level:0,refused:0}:{})};
 }
 export function eachTile(b,defs,cb){
+ if(b.id==='customrail'){for(const hits of built(b).occ.values())cb(hits[0].x,hits[0].y);return}
  const n=defs[b.id].size;for(let i=b.x;i<b.x+n;i++)for(let j=b.y;j<b.y+n;j++)cb(i,j);
 }
 export function initial(defs,blank=false){
@@ -90,11 +95,14 @@ export function validate(raw,defs){
  if(!v||v.format!=='pinewater-1'||!Array.isArray(v.objects)||v.objects.length>1024||typeof v.name!=='string'||!v.name.trim()||v.name.length>34||!num(v.cash,-1e10)||!num(v.ticks)||!num(v.visitors,0,480)||!num(v.goals,0,4)||!num(v.admitted)||!num(v.profit,-1e10)||!num(v.last,-1e10)||!num(v.seed,-2147483648,2147483647))throw Error();
  // Legacy artwork is discarded without decoding. Preserve occupied cells and rotations.
  delete v.custom;
+ if(v.draft){const d=v.draft;if(!num(d.x,0,31)||!num(d.y,0,31)||!num(d.rot,0,3)||!num(d.color,0,3)||!Array.isArray(d.rails)||d.rails.length>limit||d.rails.some(k=>!types.includes(k))||typeof d.station!=='boolean'||d.station&&d.rails.length)delete v.draft}
  for(const b of v.objects)if(b?.id==='custom')b.id='tbr1';
  const safe=defs;
  let gates=0,used=new Set();
  for(const b of v.objects){
   if(!b||typeof b.id!=='string'||!safe[b.id]||!num(b.x,0,31)||!num(b.y,0,31)||!num(b.rot,0,3)||typeof b.wild!=='boolean')throw Error();
+  if(b.id==='path'&&b.surface!==undefined&&(typeof b.surface!=='string'||!Object.hasOwn(surfaces,b.surface)))throw Error('Unknown paving');
+  if(b.id==='customrail'){checkDesign(b);if(b.title!==undefined&&(typeof b.title!=='string'||b.title.length>30))throw Error('Ride name')}
   if(b.id==='gate'){if(b.x!==15||b.y!==23)throw Error();gates++}
   if(safe[b.id].price&&(!num(b.price,1,30)||!num(b.riders)||!num(b.revenue)||typeof b.open!=='boolean'))throw Error();
   eachTile(b,safe,(i,j)=>{if(!land(i,j)||used.has(index(i,j)))throw Error();used.add(index(i,j))});

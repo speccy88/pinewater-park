@@ -1,6 +1,8 @@
 // Pinewater Park • SPDX-License-Identifier: GPL-3.0-only
-import {land,index,pt,diamond,drawThing} from './art.js?v=3';
-import {entry,eachTile} from './world.js?v=3';
+import {surfaceCost} from './paths.js?v=4';
+import {drawPaving} from './paving.js?v=4';
+import {land,index,pt,diamond,drawThing} from './art.js?v=4';
+import {entry,eachTile} from './world.js?v=4';
 
 const steps={nw:[-1,0],ne:[0,-1],sw:[0,1],se:[1,0]};
 const clamp=n=>Math.max(0,Math.min(31,n));
@@ -61,7 +63,11 @@ export function drawPlacement(c,p,defs,t,k,zoom){
  diamond(c,u,v,'transparent',size,'#163d45b8',5.2*stroke);
  diamond(c,u,v,'transparent',size,'#ffffff',3.8*stroke);
  if(p.parts){
-  for(const b of p.parts){const [x,y]=pt(b.x,b.y);diamond(c,x,y,invalid?'#e3c0a789':'#fee0a0bb',.86,'#22685b',stroke)}
+  for(const b of p.parts){
+   const [x,y]=pt(b.x,b.y);
+   c.save();c.globalAlpha=invalid?.45:.76;drawPaving(c,b.surface||'stone',x,y,index(b.x,b.y),[false,false,false,false]);c.restore();
+   diamond(c,x,y,'transparent',.97,invalid?'#c33225':'#148768',1.8*stroke)
+  }
   for(const ij of p.existing)diamond(c,...pt(...ij),'#72e5dba8',1,'#fff',stroke)
  }else ghostImage(c,b,defs,t,k,invalid);
  diamond(c,u,v,'transparent',size,invalid?'#d92434':'#007c5a',2.1*stroke);
@@ -79,7 +85,7 @@ export function drawPlacement(c,p,defs,t,k,zoom){
 }
 
 // Preview a route between two tiles, with either bend. Existing paths are free.
-export function pathPlan(sim,defs,start,end,turn=0,route=null){
+export function pathPlan(sim,defs,start,end,turn=0,route=null,style='stone',reface=false){
  let [i,j]=start;
  const v=[...start],ps=[[i,j]],free=[],blocked=[],wild=new Set(),parts=[],existing=[];
  for(const axis of (turn%2?[1,0]:[0,1])){
@@ -89,13 +95,19 @@ export function pathPlan(sim,defs,start,end,turn=0,route=null){
  }
  let outside=false;
  for(const p of route||ps){
-  if(land(...p)&&sim.cells.get(index(...p))?.id==='path'){existing.push(p);continue}
+  const old=sim.cells.get(index(...p));
+  if(land(...p)&&old?.id==='path'){
+   if(reface&&(old.surface||'stone')!==style){wild.add(old);parts.push({...old,surface:style});free.push(p)}
+   else existing.push(p);
+   continue
+  }
+  if(reface){blocked.push(p);continue}
   const q=checkPlacement(sim,defs,'path',...p);
   if(q.blocked.length){blocked.push(p);outside||=q.error==='outside';continue}
   for(const b of q.wild)wild.add(b);
-  parts.push(q.b);free.push(p)
+  parts.push({...q.b,surface:style});free.push(p)
  }
- const fee=defs.path.cost*parts.length;
+ const fee=surfaceCost(style)*parts.length;
  const error=outside?'outside':blocked.length?'occupied':!parts.length?'start':fee>sim.state.cash?'funds':'';
  return {fee,b:entry('path',...end,defs),parts,free,existing,wild,blocked,error};
 }

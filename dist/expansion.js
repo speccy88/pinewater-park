@@ -49,13 +49,31 @@ export function expand(d,item){
   item(id,['cactus','palm','blossom','topiary','roses','pond'].includes(id)?'nature':'decor',en,fr,cost,size);
   Object.assign(d[id],{art:'garden',rotates:!['bin','blossom','roses','pond'].includes(id)})
  }
+ const fair=[
+  ['signal','Race flags','Drapeaux de course',65,30,53,7],
+  ['railarch','Race arch','Arche de course',185,30,61,10],
+  ['cane','Candy cane','Canne de Noël',55,27,67,6],
+  ['gumtree','Candy tree','Arbre à bonbons',90,30,78,8],
+  ['booty','Treasure chest','Coffre au trésor',120,26,43,10],
+  ['totem','Parrot perch','Perchoir à perroquet',95,34,74,7],
+  ['torch','Island torch','Torche des îles',70,20,88,5],
+  ['sail','Model ship','Voilier miniature',135,33,65,10],
+  ['boulder','Rock waterfall','Cascade',210,32,46,12],
+  ['castle','Castle','Château',510,56,119,24],
+  ['meteor','Rocket','Fusée',480,47,114,19],
+  ['teapot','Giant teapot','Théière géante',360,62,110,20]
+ ];
+ for(const [id,en,fr,cost,w,h,bt] of fair){
+  item(id,'decor',en,fr,cost,w>40?2:1);
+  Object.assign(d[id],{art:'fair',rotates:true,box:[w+1,h+2,bt+1]});
+ }
  let kind=0;
  for(const a of Object.values(d)){
   a.kind=++kind;
   if(!a.segment)a.segment=({wheel:3,carousel:1,swing:1,tower:2,coaster:2})[a.id]||(a.group==='shops'?4:0);
   a.indoor=['arcade','circus','bumper','haunt','coffee','gifts'].includes(a.id);
   a.cool=['flume','drinks','ice'].includes(a.id);
-  if(a.art){
+  if(a.art&&!a.box){
    const n=a.size;
    const sizes={
     ship:[103,141,44],bumper:[123,123,61],octopus:[88,121,44],cups:[66,82,33],

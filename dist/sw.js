@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-const key='pinewater-v3-d216509427d1',files=["LICENSE.txt","app.js","art.js","audio/bright.mp3","audio/build.mp3","audio/cash.mp3","audio/click.mp3","audio/credits.txt","audio/error.mp3","audio/horns.mp3","audio/island.mp3","audio/midway.mp3","audio/park.mp3","audio/remove.mp3","audio/summer.mp3","audio/sunny.mp3","audio/swing.mp3","badges.js","coaster.js","expansion.js","flat-rides.js","gardens.js","guest.js","icons.js","icons/180.png","icons/192.png","icons/512.png","icons/decor.png","icons/guests.png","icons/money.png","icons/nature.png","icons/path.png","icons/remove.png","icons/rides.png","icons/shops.png","icons/star.png","icons/sun.png","index.html","kiosk.js","markets.js","park.wasm","park.webmanifest","placement.js","rides.js","sim.js","sound.js","source/README.txt","source/build.sh","source/nunito-OFL.txt","source/park.cpp","spooky.js","stone.js","strategy.js","style.css","thrill-rides.js","track-rides.js","ui.woff2","wood.js","world.js"];
+const key='pinewater-v4-4df79b5064e7',files=["LICENSE.txt","app.js","art.js","audio/bright.mp3","audio/build.mp3","audio/cash.mp3","audio/click.mp3","audio/credits.txt","audio/error.mp3","audio/horns.mp3","audio/island.mp3","audio/midway.mp3","audio/park.mp3","audio/remove.mp3","audio/summer.mp3","audio/sunny.mp3","audio/swing.mp3","badges.js","coaster.js","expansion.js","fair-decor.js","flat-rides.js","gardens.js","guest.js","icons.js","icons/180.png","icons/192.png","icons/512.png","icons/decor.png","icons/guests.png","icons/money.png","icons/nature.png","icons/path.png","icons/remove.png","icons/rides.png","icons/shops.png","icons/star.png","icons/sun.png","index.html","kiosk.js","markets.js","park.wasm","park.webmanifest","paths.js","paving.js","placement.js","rail-art.js","rail-cars.js","rail-view.js","rails.js","rides.js","sim.js","sound.js","source/README.txt","source/build.sh","source/nunito-OFL.txt","source/park.cpp","spooky.js","stone.js","strategy.js","style.css","thrill-rides.js","track-rides.js","ui.woff2","wood.js","world.js"];
 const urls=new Set(files.map(f=>new URL(f,self.registration.scope).href));
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(key);
@@ -21,6 +21,6 @@ self.addEventListener('fetch',event=>{
  if(r.mode==='navigate'&&(u.pathname===new URL(self.registration.scope).pathname||u.pathname===index.pathname)){
   event.respondWith(fetch(r).catch(async()=>await (await caches.open(key)).match(index.href)||Response.error()));return
  }
- if(u.search==='?v=3')u.search='';
+ if(u.search==='?v=4'||u.search==='?v=4.0.1')u.search='';
  if(urls.has(u.href))event.respondWith((async()=>await (await caches.open(key)).match(u.href)||fetch(r))())
 });

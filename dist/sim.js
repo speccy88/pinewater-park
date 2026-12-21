@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {eachTile} from './world.js?v=3';
-import {index} from './art.js?v=3';
-import {DAY,weather,normalize,appeal,census,effects,daily,earn,stopped,capacity} from './strategy.js?v=3';
+import {details} from './rails.js?v=4';
+import {eachTile} from './world.js?v=4';
+import {index} from './art.js?v=4';
+import {DAY,weather,normalize,appeal,census,effects,daily,earn,stopped,capacity} from './strategy.js?v=4';
 export {DAY};
 export function simulation(engine,defs){
  const guests=new Int32Array(engine.memory.buffer,engine.walkers(),480*8);
@@ -13,7 +14,7 @@ export function simulation(engine,defs){
   engine.reset(Math.min(35,d));
   const w=weather(s);
   for(const b of s.objects){
-   const a=defs[b.id],p=index(b.x,b.y);
+   const a=details(b,defs[b.id]),p=index(b.x,b.y);
    eachTile(b,defs,(x,y)=>cells.set(index(x,y),b));
    anchors.set(p,b);
    if(b.id==='path'||b.id==='gate')engine.path(p);
@@ -42,7 +43,7 @@ export function simulation(engine,defs){
   rebuild();if(!s.walk)engine.begin(s.visitors,s.seed);
  }
  function snapshot(){
-  const objects=s.objects.map(b=>{const v={...b};if(defs[b.id].price){
+  const objects=s.objects.map(b=>{const v={...b};if(b.id==='customrail')v.rails=[...b.rails];if(defs[b.id].price){
     v.riders+=engine.stat(index(b.x,b.y),2);v.revenue+=engine.stat(index(b.x,b.y),3);
     v.refused=(b.refused||0)+engine.stat(index(b.x,b.y),5);delete v.linked;
    }return v});

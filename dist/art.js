@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {drawFlat} from './flat-rides.js?v=3';
-import {drawTrack} from './track-rides.js?v=3';
-import {drawThrill} from './thrill-rides.js?v=3';
-import {drawMarket} from './markets.js?v=3';
-import {drawGarden} from './gardens.js?v=3';
-const artworks={flat:drawFlat,track:drawTrack,thrill:drawThrill,market:drawMarket,garden:drawGarden};
-import {drawRide} from './rides.js?v=3';
-import {drawWood} from './wood.js?v=3';
-import {drawStone} from './stone.js?v=3';
-import {drawSpooky} from './spooky.js?v=3';
-export {guest} from './guest.js?v=3';
-import {drawCoaster} from './coaster.js?v=3';
-import {drawKiosk} from './kiosk.js?v=3';
+import {drawFair} from './fair-decor.js?v=4';
+import {drawPaving} from './paving.js?v=4';
+import {drawFlat} from './flat-rides.js?v=4';
+import {drawTrack} from './track-rides.js?v=4';
+import {drawThrill} from './thrill-rides.js?v=4';
+import {drawMarket} from './markets.js?v=4';
+import {drawGarden} from './gardens.js?v=4';
+const artworks={fair:drawFair,flat:drawFlat,track:drawTrack,thrill:drawThrill,market:drawMarket,garden:drawGarden};
+import {drawRide} from './rides.js?v=4';
+import {drawWood} from './wood.js?v=4';
+import {drawStone} from './stone.js?v=4';
+import {drawSpooky} from './spooky.js?v=4';
+export {guest} from './guest.js?v=4';
+import {drawCoaster} from './coaster.js?v=4';
+import {drawKiosk} from './kiosk.js?v=4';
 const {sin,cos,PI,floor,round,abs}=Math;
 export const pt=(i,j)=>[(i-j)*32,(i+j-31)*16];
 export const tile=(x,y)=>[Math.round(x/64+y/32+15.5),Math.round(-x/64+y/32+15.5)];
@@ -205,18 +207,8 @@ export function terrain(map,defs,grid){
   }
  }
  for(const b of map.values())if(b.id==='path'||b.id==='gate'){
-  let {x:i,y:j}=b,[x,y]=pt(i,j),z=index(i,j)*70;const r=()=>rand(++z);
-  diamond(c,x,y,'#f1d59b',1.04);
-  for(let a=0;a<4;a++)for(let m=0;m<4;m++){
-   const u=x+(a-m)*8,v=y+(a+m-3)*4;
-   diamond(c,u,v,['#ecd29f','#f6dba5','#f8dfb0','#f5d99e','#edcb94'][floor(r()*5)],.247,'#c5915e5c',.55)
-  }
-  for(let h=0;h<4;h++){
-   const [di,dj]=dirs[h],nb=map.get(index(i+di,j+dj));if(nb&&(nb.id==='path'||nb.id==='gate'))continue;
-   const [u,v]=sides[(h+1)%4],[s,t]=sides[(h+2)%4];
-   line(c,'#bc905e',3.3,x+u,y+v,x+s,y+t);
-   line(c,'#fff3cb',2.4,x+u,y+v-1,x+s,y+t-1);
-  }
+  const {x:i,y:j}=b,[x,y]=pt(i,j);
+  drawPaving(c,b.id==='path'&&b.surface||'stone',x,y,index(i,j),dirs.map(([di,dj])=>!['path','gate'].includes(map.get(index(i+di,j+dj))?.id)));
  }
  pier(c);
  if(grid)for(let i=1;i<31;i++)for(let j=1;j<31;j++)if(land(i,j))diamond(c,...pt(i,j),'#ffffff05',1,'#445d463d',1);
