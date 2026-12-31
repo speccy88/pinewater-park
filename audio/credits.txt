@@ -1,0 +1,76 @@
+Pinewater Park
+Music and sound effects / Musique et effets sonores
+
+All recordings below are offered by their creators under CC0 1.0 Universal.
+Les créateurs des enregistrements suivants les ont placés sous licence CC0 1.0 universelle.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Music / Musique
+
+Day in the Park (2024) — SterlingRay
+https://opengameart.org/content/day-in-the-park
+https://opengameart.org/sites/default/files/day_in_the_park.mp3
+park.mp3 · MP3, 128 kb/s
+
+Loop Town (2020) — Fupi
+https://opengameart.org/content/loop-town
+https://opengameart.org/sites/default/files/loopcity.wav
+midway.mp3 · WAV → MP3, 128 kb/s, −5 dB
+
+Sound effects / Effets sonores
+
+Interface Sounds 1.0 (2020) — Kenney
+https://kenney.nl/assets/interface-sounds
+https://github.com/Calinou/kenney-interface-sounds/tree/4596a49eaf5a533948d49a47467f606bcdea70ff/addons/kenney_interface_sounds
+https://github.com/Calinou/kenney-interface-sounds/blob/4596a49eaf5a533948d49a47467f606bcdea70ff/addons/kenney_interface_sounds/LICENSE.txt
+
+WAV → MP3, 96 kb/s, mono
+select_002.wav         → click.mp3   −2 dB
+drop_002.wav           → build.mp3   −1 dB
+confirmation_001.wav   → cash.mp3    −6 dB
+error_004.wav          → error.mp3   −5 dB
+minimize_008.wav       → remove.mp3  −6 dB
+
+These audio files retain the CC0 dedication independently of the game's software license.
+Les fichiers audio conservent leur statut CC0 indépendamment de la licence du logiciel.
+
+Pinewater Park
+Additional music / Musique additionnelle
+
+The six recordings below were released by their authors under CC0 1.0 Universal.
+Les créateurs des six enregistrements suivants les ont publiés sous CC0 1.0 universelle.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Audio levels were adjusted using FFmpeg. Files were converted to stereo MP3 at 128 kb/s and 44.1 kHz.
+Les niveaux sonores ont été ajustés avec FFmpeg. Les fichiers ont été convertis en MP3 stéréo à 128 kbit/s et à 44,1 kHz.
+
+swing.mp3    Catchy Swing — Doge
+https://opengameart.org/content/catchy-swing
+https://opengameart.org/sites/default/files/catchyswing.ogg
+60 s   -19.2 LUFS   volume=-1.20dB
+
+summer.mp3    Summers — symphony
+https://soundcloud.com/symphony
+https://opengameart.org/content/summers
+https://opengameart.org/sites/default/files/symphony%20-%20summers_0.mp3
+175 s   -18.1 LUFS   volume=-4.60dB
+
+sunny.mp3    Sunny City — MintoDog
+https://opengameart.org/content/sunny-city
+https://opengameart.org/sites/default/files/sunny_city_bpm120_0.ogg
+80 s   -18.0 LUFS   volume=-6.90dB
+
+bright.mp3    Bright Eyes — tomcat
+https://opengameart.org/content/bright-eyes
+https://opengameart.org/sites/default/files/bright_eyes.ogg
+67 s   -18.0 LUFS   volume=-5.50dB
+
+island.mp3    Happy Vibes — Ruskerdax
+https://opengameart.org/content/happy-vibes
+https://opengameart.org/sites/default/files/ruskerdax_-_happy_vibes.mp3
+46 s   -18.0 LUFS   volume=-7.90dB
+
+horns.mp3    Happy Melody — Rami99
+https://opengameart.org/content/happy-melody
+https://opengameart.org/sites/default/files/happy_melody.ogg
+98 s   -18.0 LUFS   volume=-1.70dB
